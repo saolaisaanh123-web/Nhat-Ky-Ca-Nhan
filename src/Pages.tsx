@@ -3,6 +3,7 @@ import { CalendarDays, ChartNoAxesColumn, ImagePlus, Plus, Trash2 } from 'lucide
 import { displayDate, moods, normalize, stickerSlots, visibleEntries, type Day, type Entry, type Tracker } from './model'
 import { ErrorNotice } from './Editor'
 import { Sticker } from './Home'
+import { resolveSticker, stickerPack } from './stickers'
 import { readImage } from './store'
 
 export function Archive({ entries, today, edit, restore }: {
@@ -57,16 +58,28 @@ export function Profile({ tracker, save, signOut, local, clear }: {
     <section className="paper form"><h2>Sticker trang chủ</h2>
       <p>Chọn ảnh ở từng vị trí. Ảnh được lưu trên thiết bị này.</p>
       <ul className="record-list sticker-settings">{stickerSlots.map(({ id, label }) => {
-        const image = tracker.stickers?.[id]
+        const choice = tracker.stickers?.[id]
+        const image = resolveSticker(id, choice)
         return <li key={id}>
-          <Sticker image={image} fallback={id === 'habits' ? '🌼' : '🦋'} />
+          <Sticker image={image} portrait fallback={id === 'habits' ? '🌼' : '🦋'} />
           <div className="actions">
             <label className="quiet file-button">Chọn ảnh sticker {label.toLowerCase()}<input type="file" accept="image/jpeg,image/png,image/webp,image/avif" disabled={busy} onChange={event => {
               const file = event.target.files?.[0]
               if (file) void perform(async () => save({ ...tracker, stickers: { ...tracker.stickers, [id]: await readImage(file) } }))
               event.target.value = ''
             }} /></label>
-            {image && <button className="quiet" disabled={busy} onClick={() => void perform(() => save({ ...tracker, stickers: { ...tracker.stickers, [id]: undefined } }))}>Gỡ ảnh {label.toLowerCase()}</button>}
+            <label>Ảnh có sẵn cho {label.toLowerCase()}
+              <select disabled={busy} value={choice === undefined ? 'default' : choice && !choice.startsWith('data:') ? choice : choice ? 'custom' : 'none'} onChange={event => {
+                const selected = event.target.value
+                void perform(() => save({ ...tracker, stickers: { ...tracker.stickers, [id]: selected === 'default' ? undefined : selected === 'none' ? '' : selected } }))
+              }}>
+                <option value="default">Ảnh mặc định</option>
+                <option value="none">Ẩn ảnh</option>
+                {choice?.startsWith('data:') && <option value="custom" disabled>Ảnh đã tải lên</option>}
+                {stickerPack.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}
+              </select>
+            </label>
+            {choice && <button className="quiet" disabled={busy} onClick={() => void perform(() => save({ ...tracker, stickers: { ...tracker.stickers, [id]: '' } }))}>Gỡ ảnh {label.toLowerCase()}</button>}
           </div>
         </li>
       })}</ul>

@@ -10,8 +10,10 @@ export type Entry = {
 export type Draft = Pick<Entry, 'title' | 'body' | 'image'>
 export type Day = { mood?: number; water?: number; sleep?: number; steps?: number; done?: string[] }
 export const stickerSlots = [
+  { id: 'greeting', label: 'Lời chào' },
   { id: 'habits', label: 'Thói quen' },
   { id: 'journal', label: 'Nhật ký' },
+  { id: 'journal-right', label: 'Góc phải nhật ký' },
 ] as const
 export type StickerSlot = typeof stickerSlots[number]['id']
 export type Tracker = {

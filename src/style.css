@@ -128,3 +128,27 @@ progress::-moz-progress-bar { background: #79b6a3; border-radius: 20px }
   .journal-head .tape { width: 37px }
   .journal-head { padding-right: 24px }
 }
+
+.welcome-stickers { display: flex; align-items: flex-start; gap: 5px; flex: none }
+.welcome-stickers .avatar .sticker { width: clamp(40px, 11vw, 60px); border-radius: 50%; border: 3px solid #d78192; transform: none }
+.greeting-sticker { transform: rotate(-10deg); margin-top: 21px }
+.greeting-sticker .sticker { width: clamp(42px, 13vw, 72px) }
+.sticker.sticker-cutout {
+  height: auto;
+  aspect-ratio: 5 / 6;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  overflow: visible;
+}
+.sticker-cutout img { object-fit: contain; filter: drop-shadow(0 4px 3px #78525745) }
+.habit-sticker .sticker-cutout,
+.journal-sticker .sticker-cutout,
+.journal-right-sticker .sticker-cutout { width: clamp(54px, 17vw, 88px) }
+.journal-right-sticker .sticker { transform: rotate(9deg) }
+.journal-action { align-items: center; gap: 12px }
+.journal-right-sticker { order: 1 }
+.sticker-settings select { max-width: 100%; min-height: 44px; border: 1px solid #bb9ca4; border-radius: 10px; padding: 6px; background: white }
+.welcome > :first-child { min-width: 0 }
+.welcome h1 { font-size: clamp(1.85rem, 7.4vw, 3.3rem) }
+.journal-head h2 { min-width: 0 }
