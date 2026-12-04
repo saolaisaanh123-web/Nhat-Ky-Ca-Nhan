@@ -1,0 +1,158 @@
+import { useEffect, useRef, useState } from 'react'
+import { CalendarDays, ChartNoAxesColumn, House, Plus, UserRound } from 'lucide-react'
+import Home from './Home'
+import Editor, { ErrorNotice } from './Editor'
+import { Archive, Insights, Metrics, Profile } from './Pages'
+import { dateKey, emptyDraft, emptyTracker, visibleEntries, type Day, type Draft, type Entry, type Tracker } from './model'
+import { clearOwner, discard, draftKey, entriesFor, loadDraft, loadTracker, localOwner, saveEntry, supabase, write } from './store'
+
+const nav = [
+  { id: 'home', label: 'Trang chủ', icon: House },
+  { id: 'calendar', label: 'Lịch', icon: CalendarDays },
+  { id: 'insights', label: 'Phân tích', icon: ChartNoAxesColumn },
+  { id: 'profile', label: 'Cá nhân', icon: UserRound },
+] as const
+type Tab = typeof nav[number]['id']
+type Editing = { day: string; entry?: Entry; initial: Draft; id: string }
+
+function SignIn({ enter }: { enter: () => void }) {
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  return <main id="content" className="subpage sign-in">
+    <div className="eyebrow">THE ARCHIVE</div><h1>Nhật ký của riêng tôi</h1>
+    {supabase ? <form className="paper form" onSubmit={async event => {
+      event.preventDefault()
+      const form = new FormData(event.currentTarget)
+      setError('')
+      setBusy(true)
+      try {
+        const result = await supabase!.auth.signInWithPassword({ email: String(form.get('email')), password: String(form.get('password')) })
+        if (result.error) setError('Không đăng nhập được. Kiểm tra email, mật khẩu hoặc kết nối rồi thử lại.')
+      } catch { setError('Không thể kết nối. Hãy thử lại.') } finally { setBusy(false) }
+    }}>
+      <label>Email<input name="email" type="email" autoComplete="email" required /></label>
+      <label>Mật khẩu<input name="password" type="password" autoComplete="current-password" required /></label>
+      {error && <ErrorNotice>{error}</ErrorNotice>}
+      <button className="primary" disabled={busy}>{busy ? 'Đang đăng nhập…' : 'Đăng nhập'}</button>
+    </form> : <section className="paper form"><p>Bạn có thể dùng nhật ký trên thiết bị này. Dữ liệu chỉ được lưu trong trình duyệt hiện tại.</p><button className="primary" onClick={enter}>Dùng trên thiết bị</button></section>}
+  </main>
+}
+
+function Workspace({ owner, exit }: { owner: string; exit: () => void }) {
+  const [tab, setTab] = useState<Tab>('home')
+  const [entries, setEntries] = useState<Entry[]>([])
+  const [tracker, setTracker] = useState<Tracker>(emptyTracker)
+  const [pendingTrackerWrites, setPendingTrackerWrites] = useState(0)
+  const trackerRef = useRef(emptyTracker)
+  const [editing, setEditing] = useState<Editing>()
+  const [opening, setOpening] = useState(false)
+  const [metric, setMetric] = useState(false)
+  const [loading, setLoading] = useState(true)
+  const [reload, setReload] = useState(0)
+  const [error, setError] = useState('')
+  const [offline, setOffline] = useState(!navigator.onLine)
+  const [today, setToday] = useState(dateKey)
+  useEffect(() => {
+    const update = () => { setOffline(!navigator.onLine); setToday(dateKey()) }
+    const timer = window.setInterval(update, 30000)
+    window.addEventListener('online', update); window.addEventListener('offline', update)
+    return () => { window.clearInterval(timer); window.removeEventListener('online', update); window.removeEventListener('offline', update) }
+  }, [])
+  useEffect(() => {
+    let active = true
+    void Promise.all([entriesFor(owner), loadTracker(owner)]).then(([storedEntries, storedTracker]) => {
+      if (!active) return
+      setEntries(storedEntries)
+      trackerRef.current = storedTracker ?? emptyTracker
+      setTracker(trackerRef.current)
+    }, () => { if (active) setError('Chưa thể tải nhật ký.') }).finally(() => { if (active) setLoading(false) })
+    return () => { active = false }
+  }, [owner, reload])
+
+  async function open(entry?: Entry, day = today) {
+    setOpening(true)
+    setError('')
+    try {
+      const initial = await loadDraft(owner, day, entry?.id) ?? entry ?? emptyDraft
+      setEditing({ day: entry?.day ?? day, entry, initial, id: entry?.id ?? crypto.randomUUID() })
+      window.scrollTo(0, 0)
+    } catch { setError('Chưa thể mở trình viết.') } finally { setOpening(false) }
+  }
+  async function persist(entry: Entry, previous?: Entry) {
+    const saved = await saveEntry(owner, entry, previous)
+    setEntries(current => [saved, ...current.filter(value => value.id !== saved.id)])
+  }
+  async function finishEditor(draft?: Draft) {
+    if (!editing) return
+    if (draft) {
+      await persist({ title: draft.title, body: draft.body, image: draft.image, id: editing.id, day: editing.day, deleted_at: null, updated_at: new Date().toISOString() }, editing.entry)
+    } else if (editing.entry) {
+      await persist({ ...editing.entry, deleted_at: new Date().toISOString(), updated_at: new Date().toISOString() }, editing.entry)
+    }
+    await discard(draftKey(owner, editing.day, editing.entry?.id))
+    setEditing(undefined)
+  }
+  async function saveTracker(value: Tracker) {
+    const previous = trackerRef.current
+    trackerRef.current = value
+    setTracker(value)
+    setPendingTrackerWrites(count => count + 1)
+    try {
+      await write(owner + ':tracker', value)
+    } catch (reason) {
+      if (trackerRef.current === value) {
+        trackerRef.current = previous
+        setTracker(previous)
+      }
+      throw reason
+    } finally {
+      setPendingTrackerWrites(count => count - 1)
+    }
+  }
+  function updateDay(patch: Partial<Day>) {
+    const current = trackerRef.current
+    return saveTracker({ ...current, days: { ...current.days, [today]: { ...current.days[today], ...patch } } })
+  }
+  function navigate(next: Tab) { setTab(next); setMetric(false); window.scrollTo(0, 0) }
+  async function signOut() {
+    if (supabase) {
+      const { error } = await supabase.auth.signOut({ scope: 'local' })
+      if (error) throw error
+      await clearOwner(owner)
+    }
+    exit()
+  }
+  const active = visibleEntries(entries, false)
+  return <div className="shell">
+    <a href="#content" className="skip">Tới nội dung</a>
+    {offline && <p className="offline" role="status">Đang ngoại tuyến. Bản nháp vẫn lưu trên thiết bị.</p>}
+    {error && <ErrorNotice retry={() => { setError(''); setLoading(true); setReload(count => count + 1) }}>{error}</ErrorNotice>}
+    {loading || opening ? <main id="content" className="subpage" aria-busy="true"><p role="status">Đang tải…</p><div className="skeleton" /><div className="skeleton" /></main> : editing ?
+      <Editor owner={owner} day={editing.day} existing={editing.entry} initial={editing.initial} onSave={finishEditor} onTrash={() => finishEditor()} onClose={() => setEditing(undefined)} /> :
+      <>
+        {metric ? <Metrics day={tracker.days[today] ?? {}} save={updateDay} close={() => setMetric(false)} /> :
+          tab === 'home' ? <Home saving={pendingTrackerWrites > 0} today={today} tracker={tracker} update={patch => { void updateDay(patch).catch(() => setError('Chưa thể lưu thông tin theo dõi.')) }} entries={active} edit={entry => { void open(entry) }} profile={() => navigate('profile')} metrics={() => setMetric(true)} /> :
+          tab === 'calendar' ? <Archive entries={entries} today={today} edit={(entry, day) => { void open(entry, day) }} restore={entry => persist({ ...entry, deleted_at: null, updated_at: new Date().toISOString() }, entry)} /> :
+          tab === 'insights' ? <Insights entries={active} tracker={tracker} /> :
+          <Profile tracker={tracker} save={saveTracker} signOut={signOut} local={owner === localOwner} clear={async () => { await clearOwner(owner); trackerRef.current = emptyTracker; setTracker(emptyTracker); if (owner === localOwner) setEntries([]) }} />}
+        <nav className="bottom-nav" aria-label="Điều hướng chính">
+          {nav.map(({ id, label, icon: Icon }, index) => <div className="nav-item" key={id}>
+            {index === 2 && <button className="nav-add" aria-label="Viết nhật ký mới" onClick={() => void open()}><Plus size={30} /></button>}
+            <button aria-current={tab === id ? 'page' : undefined} onClick={() => navigate(id)}><Icon size={22} /><span>{label}</span></button>
+          </div>)}
+        </nav>
+      </>}
+  </div>
+}
+
+export default function App() {
+  const [owner, setOwner] = useState<string | null | undefined>(() => supabase ? undefined : localStorage.getItem('archive-device') ? localOwner : null)
+  useEffect(() => {
+    if (!supabase) return
+    const { data } = supabase.auth.onAuthStateChange((_event, session) => setOwner(session?.user.id ?? null))
+    return () => data.subscription.unsubscribe()
+  }, [])
+  if (owner === undefined) return <main className="subpage" aria-busy="true"><p role="status">Đang kiểm tra đăng nhập…</p><div className="skeleton" /></main>
+  if (owner === null) return <SignIn enter={() => { localStorage.setItem('archive-device', '1'); setOwner(localOwner) }} />
+  return <Workspace key={owner} owner={owner} exit={() => { localStorage.removeItem('archive-device'); setOwner(null) }} />
+}

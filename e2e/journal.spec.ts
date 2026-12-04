@@ -1,0 +1,57 @@
+import { test, expect } from '@playwright/test'
+
+test.beforeEach(async ({ page }) => {
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Dùng trên thiết bị' }).click()
+  await expect(page.getByRole('heading', { name: 'Nhật ký hôm nay' })).toBeVisible()
+})
+
+test('lưu nháp, đính ảnh, sửa, xóa, khôi phục', async ({ page }) => {
+  await page.getByRole('button', { name: 'Thêm bài' }).click()
+  await page.getByLabel('Tiêu đề').fill('Đường về nhà')
+  await page.getByLabel('Nội dung').fill('Một ngày bình yên.')
+  await expect(page.getByText('Đã lưu bản nháp trên thiết bị')).toBeVisible()
+  await page.reload()
+  await page.getByRole('button', { name: 'Thêm bài' }).click()
+  await expect(page.getByLabel('Nội dung')).toHaveValue('Một ngày bình yên.')
+  await page.locator('input[type=file]').setInputFiles({
+    name: 'pixel.png',
+    mimeType: 'image/png',
+    buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aN1sAAAAASUVORK5CYII=', 'base64'),
+  })
+  await expect(page.getByRole('img', { name: 'Ảnh đính kèm bài viết' })).toBeVisible()
+  await page.getByRole('button', { name: 'Lưu bài' }).click()
+  await page.getByRole('button', { name: 'Mở bài' }).click()
+  await expect(page.getByRole('img', { name: 'Ảnh đính kèm bài viết' })).toBeVisible()
+  await page.getByLabel('Nội dung').fill('Đã cập nhật bài.')
+  await page.getByRole('button', { name: 'Lưu bài' }).click()
+  await expect(page.getByText('Đã cập nhật bài.')).toBeVisible()
+  await page.getByRole('button', { name: 'Mở bài' }).click()
+  page.once('dialog', dialog => dialog.accept())
+  await page.getByRole('button', { name: 'Chuyển vào thùng rác' }).click()
+  await expect(page.getByText('Hôm nay có điều gì bạn muốn nhớ?')).toBeVisible()
+  await page.getByRole('button', { name: 'Lịch', exact: true }).click()
+  await page.getByRole('button', { name: 'Thùng rác' }).click()
+  await page.getByRole('button', { name: 'Khôi phục' }).click()
+  await page.getByRole('button', { name: 'Bài viết', exact: true }).click()
+  await page.getByLabel('Tìm bài viết').fill('duong ve nha')
+  await expect(page.getByText('Đường về nhà')).toBeVisible()
+})
+
+test('chỉ số và thói quen phản ánh thao tác thật và không tràn màn hình', async ({ page }) => {
+  await page.getByRole('button', { name: 'Rất vui' }).click()
+  await page.getByRole('button', { name: 'Thêm một ly nước' }).click()
+  await page.getByRole('button', { name: 'Thêm thói quen' }).click()
+  await page.getByLabel('Tên thói quen').fill('Đọc sách')
+  await page.getByRole('button', { name: 'Thêm', exact: true }).click()
+  await expect(page.getByText('Đọc sách')).toBeVisible()
+  await page.getByRole('button', { name: 'Trang chủ' }).click()
+  await page.getByRole('checkbox', { name: 'Đọc sách' }).check()
+  await expect(page.getByText('1/1 hoàn thành')).toBeVisible()
+  await expect(page.getByRole('region', { name: 'Thói quen hôm nay' })).toHaveAttribute('aria-busy', 'false')
+  await page.reload()
+  await expect(page.getByRole('button', { name: 'Rất vui' })).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.getByText('1/1 hoàn thành')).toBeVisible()
+  await expect(page.getByText('1 / 8 ly')).toBeVisible()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+})
