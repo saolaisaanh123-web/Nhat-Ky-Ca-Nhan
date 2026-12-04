@@ -4,7 +4,7 @@ import Home from './Home'
 import Editor, { ErrorNotice } from './Editor'
 import { Archive, Insights, Metrics, Profile } from './Pages'
 import { dateKey, emptyDraft, emptyTracker, visibleEntries, type Day, type Draft, type Entry, type Tracker } from './model'
-import { clearOwner, discard, draftKey, entriesFor, loadDraft, loadTracker, localOwner, saveEntry, supabase, write } from './store'
+import { clearOwner, discard, draftKey, entriesFor, loadDraft, loadTracker, localOwner, saveEntry, supabase, supabaseConfigError, write } from './store'
 
 const nav = [
   { id: 'home', label: 'Trang chủ', icon: House },
@@ -20,6 +20,7 @@ function SignIn({ enter }: { enter: () => void }) {
   const [busy, setBusy] = useState(false)
   return <main id="content" className="subpage sign-in">
     <div className="eyebrow">THE ARCHIVE</div><h1>Nhật ký của riêng tôi</h1>
+    {supabaseConfigError && <ErrorNotice>{supabaseConfigError}</ErrorNotice>}
     {supabase ? <form className="paper form" onSubmit={async event => {
       event.preventDefault()
       const form = new FormData(event.currentTarget)
