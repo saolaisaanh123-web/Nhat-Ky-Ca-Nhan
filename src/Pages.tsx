@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { CalendarDays, ChartNoAxesColumn, ImagePlus, Plus, Trash2 } from 'lucide-react'
-import { displayDate, moods, normalize, visibleEntries, type Day, type Entry, type Tracker } from './model'
+import { displayDate, moods, normalize, stickerSlots, visibleEntries, type Day, type Entry, type Tracker } from './model'
 import { ErrorNotice } from './Editor'
+import { Sticker } from './Home'
 import { readImage } from './store'
 
 export function Archive({ entries, today, edit, restore }: {
@@ -52,6 +53,23 @@ export function Profile({ tracker, save, signOut, local, clear }: {
       <div className="actions"><label className="quiet file-button"><ImagePlus size={17} /> Chọn ảnh đại diện<input type="file" accept="image/jpeg,image/png,image/webp,image/avif" disabled={busy} onChange={event => { const file = event.target.files?.[0]; if (file) void perform(async () => save({ ...tracker, avatar: await readImage(file) })); event.target.value = '' }} /></label>
       {tracker.avatar && <button className="quiet" disabled={busy} onClick={() => void perform(() => save({ ...tracker, avatar: '' }))}>Gỡ ảnh</button>}</div>
       <form className="inline-form" onSubmit={event => { event.preventDefault(); void perform(() => save({ ...tracker, goal: Number(goal) })) }}><label>Mục tiêu nước (ly/ngày)<input value={goal} onChange={event => setGoal(event.target.value)} required type="number" min="1" max="30" /></label><button className="primary" disabled={busy}>Lưu mục tiêu</button></form>
+    </section>
+    <section className="paper form"><h2>Sticker trang chủ</h2>
+      <p>Chọn ảnh ở từng vị trí. Ảnh được lưu trên thiết bị này.</p>
+      <ul className="record-list sticker-settings">{stickerSlots.map(({ id, label }) => {
+        const image = tracker.stickers?.[id]
+        return <li key={id}>
+          <Sticker image={image} fallback={id === 'habits' ? '🌼' : '🦋'} />
+          <div className="actions">
+            <label className="quiet file-button">Chọn ảnh sticker {label.toLowerCase()}<input type="file" accept="image/jpeg,image/png,image/webp,image/avif" disabled={busy} onChange={event => {
+              const file = event.target.files?.[0]
+              if (file) void perform(async () => save({ ...tracker, stickers: { ...tracker.stickers, [id]: await readImage(file) } }))
+              event.target.value = ''
+            }} /></label>
+            {image && <button className="quiet" disabled={busy} onClick={() => void perform(() => save({ ...tracker, stickers: { ...tracker.stickers, [id]: undefined } }))}>Gỡ ảnh {label.toLowerCase()}</button>}
+          </div>
+        </li>
+      })}</ul>
     </section>
     <section className="paper form"><h2>Thói quen</h2>
       <ul className="record-list">{tracker.habits.map(item => <li key={item.id}><span>{item.label}</span><button className="quiet" disabled={busy} onClick={() => { if (confirm('Xóa thói quen này?')) void perform(() => save({ ...tracker, habits: tracker.habits.filter(value => value.id !== item.id) })) }}>Xóa</button></li>)}</ul>

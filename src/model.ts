@@ -9,11 +9,17 @@ export type Entry = {
 }
 export type Draft = Pick<Entry, 'title' | 'body' | 'image'>
 export type Day = { mood?: number; water?: number; sleep?: number; steps?: number; done?: string[] }
+export const stickerSlots = [
+  { id: 'habits', label: 'Thói quen' },
+  { id: 'journal', label: 'Nhật ký' },
+] as const
+export type StickerSlot = typeof stickerSlots[number]['id']
 export type Tracker = {
   days: Record<string, Day>
   habits: { id: string; label: string }[]
   goal: number
   avatar: string
+  stickers?: Partial<Record<StickerSlot, string>>
 }
 export const emptyTracker: Tracker = { days: {}, habits: [], goal: 8, avatar: '' }
 export const emptyDraft: Draft = { title: '', body: '', image: null }

@@ -55,3 +55,24 @@ test('chỉ số và thói quen phản ánh thao tác thật và không tràn m�
   await expect(page.getByText('1 / 8 ly')).toBeVisible()
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
 })
+
+test('lưu và gỡ sticker trang chủ', async ({ page }) => {
+  await page.getByRole('button', { name: 'Cá nhân', exact: true }).click()
+  await page.getByLabel('Chọn ảnh sticker nhật ký').setInputFiles({
+    name: 'sticker.png',
+    mimeType: 'image/png',
+    buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aN1sAAAAASUVORK5CYII=', 'base64'),
+  })
+  await expect(page.getByRole('button', { name: 'Gỡ ảnh nhật ký' })).toBeEnabled()
+  await page.reload()
+  const sticker = page.locator('.journal-sticker img')
+  await expect(sticker).toBeVisible()
+  const heading = await page.getByRole('heading', { name: 'Nhật ký hôm nay' }).boundingBox()
+  const photo = await sticker.boundingBox()
+  expect(heading!.x).toBeGreaterThan(photo!.x + photo!.width)
+  await page.getByRole('button', { name: 'Cá nhân', exact: true }).click()
+  await page.getByRole('button', { name: 'Gỡ ảnh nhật ký' }).click()
+  await expect(page.getByLabel('Chọn ảnh sticker nhật ký')).toBeEnabled()
+  await page.reload()
+  await expect(page.locator('.journal-sticker')).toContainText('🦋')
+})
