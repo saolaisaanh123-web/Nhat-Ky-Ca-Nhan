@@ -8,7 +8,7 @@ export type Entry = {
   deleted_at: string | null
 }
 export type Draft = Pick<Entry, 'title' | 'body' | 'image'>
-export type Day = { mood?: number; water?: number; sleep?: number; steps?: number; done?: string[] }
+export type Day = { mood?: number; water?: number; sleep?: number; steps?: number; done?: string[]; intention?: string; reflection?: string; moodNote?: string; energy?: number }
 export const stickerSlots = [
   { id: 'greeting', label: 'Lời chào' },
   { id: 'habits', label: 'Thói quen' },
@@ -16,10 +16,36 @@ export const stickerSlots = [
   { id: 'journal-right', label: 'Góc phải nhật ký' },
 ] as const
 export type StickerSlot = typeof stickerSlots[number]['id']
+export type JournalNote = { id: string; day: string; text: string; audio?: Blob }
+export type Memory = {
+  id: string
+  kind: 'milestone' | 'letter' | 'decision' | 'lesson' | 'experiment'
+  title: string
+  body: string
+  created: string
+  date?: string
+  outcome?: string
+  source?: string
+  confidence?: number
+}
+export type Word = { id: string; term: string; meaning: string; due: string; interval: number; ease?: number; repetitions?: number }
+export type EnglishData = {
+  words: Word[]
+  translations: { id: string; level: string; version: string; text: string }[]
+  practice?: string
+  feedback?: string
+  studyNotes?: Record<string, string>
+  ai?: boolean
+}
 export type Tracker = {
+  english?: EnglishData
+  memories?: Memory[]
+  notes?: JournalNote[]
   days: Record<string, Day>
-  habits: { id: string; label: string }[]
+  habits: { id: string; label: string; weekdays?: number[] }[]
   goal: number
+  sleepGoal?: number
+  stepGoal?: number
   avatar: string
   stickers?: Partial<Record<StickerSlot, string>>
 }
@@ -41,4 +67,8 @@ export function visibleEntries(entries: Entry[], trash: boolean, now = Date.now(
 }
 export function normalize(text: string) {
   return text.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').replace(/đ/g, 'd')
+}
+
+export function entryTags(body: string) {
+  return [...new Set(Array.from(body.matchAll(/(?:^|\s)#([\p{L}\p{N}_-]{1,40})(?=\s|$|[,.;!?])/gu), match => normalize(match[1])))]
 }

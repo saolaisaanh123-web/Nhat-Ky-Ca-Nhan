@@ -1,6 +1,11 @@
 name: Deploy Supabase migrations
 on:
   workflow_dispatch:
+    inputs:
+      deploy_ai:
+        description: Deploy archive-ai after applying migrations
+        type: boolean
+        default: false
 permissions:
   contents: read
 jobs:
@@ -18,3 +23,5 @@ jobs:
           version: 2.122.1
       - run: supabase link --project-ref "$SUPABASE_PROJECT_REF"
       - run: supabase db push
+      - if: inputs.deploy_ai
+        run: supabase functions deploy archive-ai --no-verify-jwt

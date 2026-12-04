@@ -89,3 +89,62 @@ test('hiện sticker mặc định và lưu lựa chọn từ bộ ảnh', async
   await page.reload()
   await expect(page.locator('.habit-sticker img')).toHaveAttribute('src', /white-tee/)
 })
+
+test('ghi nhanh, định dạng, lịch và ô cảm xúc liên kết với bài', async ({ page }) => {
+  await page.getByRole('button', { name: 'Thêm ghi chép' }).click()
+  await page.getByLabel('Nội dung ghi nhanh').fill('Gặp bạn #banbe')
+  await page.getByRole('button', { name: 'Lưu ghi nhanh' }).click()
+  await page.getByRole('button', { name: 'Đưa vào nhật ký' }).click()
+  await expect(page.getByRole('textbox', { name: 'Nội dung', exact: true })).toHaveValue('Gặp bạn #banbe')
+  await page.getByLabel('Tiêu đề', { exact: true }).fill('Một buổi gặp')
+  await page.getByRole('textbox', { name: 'Nội dung', exact: true }).focus()
+  await page.keyboard.press('Control+a')
+  await page.getByRole('button', { name: 'Đậm', exact: true }).click()
+  await page.getByRole('button', { name: 'Xem trước' }).click()
+  await expect(page.locator('.journal-preview strong')).toHaveText('Gặp bạn #banbe')
+  await page.getByRole('button', { name: 'Lưu bài' }).click()
+  await page.getByRole('button', { name: 'Rất vui', exact: true }).click()
+  await page.getByRole('button', { name: 'Phân tích', exact: true }).click()
+  await page.getByRole('button', { name: /, Rất vui$/ }).click()
+  await expect(page.getByRole('heading', { name: 'Lịch nhật ký' })).toBeVisible()
+  await expect(page.getByText('Một buổi gặp')).toBeVisible()
+})
+
+test('khôi phục bài từ JSON và thư tương lai vẫn được giữ kín', async ({ page }) => {
+  await page.getByRole('button', { name: 'Cá nhân', exact: true }).click()
+  await page.getByLabel('Loại ghi chép').selectOption('letter')
+  await page.getByLabel('Tiêu đề ký ức').fill('Gửi tôi')
+  await page.getByLabel('Bạn muốn nhắn gì tới mình trong tương lai?').fill('Nội dung chưa tới hạn')
+  await page.getByLabel('Ngày mở thư').fill('2099-12-31')
+  await page.locator('form').getByRole('button', { name: 'Thêm ghi chép', exact: true }).click()
+  await expect(page.getByText('Mở vào 2099-12-31.', { exact: false })).toBeVisible()
+  await expect(page.getByText('Nội dung chưa tới hạn', { exact: true })).toHaveCount(0)
+  page.once('dialog', dialog => dialog.accept())
+  await page.getByLabel('Nhập bản sao JSON').setInputFiles({
+    name: 'backup.json',
+    mimeType: 'application/json',
+    buffer: Buffer.from(JSON.stringify({
+      format: 'the-archive-journal-v1',
+      entries: [{ day: '2024-01-05', title: 'Bài đã sao lưu', body: 'Một đoạn nhật ký', image: null }],
+    })),
+  })
+  await expect(page.getByText('Đã nhập 1 bài')).toBeVisible()
+  const download = page.waitForEvent('download')
+  await page.getByRole('button', { name: 'Xuất JSON' }).click()
+  expect((await download).suggestedFilename()).toBe('the-archive.json')
+  await page.getByRole('button', { name: 'Lịch', exact: true }).click()
+  await expect(page.getByText('Bài đã sao lưu')).toBeVisible()
+})
+
+test('mở lại PWA khi ngoại tuyến và vẫn lưu được bài trên thiết bị', async ({ page, context }) => {
+  await page.evaluate(() => navigator.serviceWorker.ready.then(() => undefined))
+  await page.reload()
+  await expect.poll(() => page.evaluate(() => !!navigator.serviceWorker.controller)).toBe(true)
+  await context.setOffline(true)
+  await page.reload()
+  await expect(page.getByText(/Đang ngoại tuyến/)).toBeVisible()
+  await page.getByRole('button', { name: 'Thêm bài', exact: true }).click()
+  await page.getByLabel('Tiêu đề', { exact: true }).fill('Bài hôm mất mạng')
+  await page.getByRole('button', { name: 'Lưu bài' }).click()
+  await expect(page.getByText('Bài hôm mất mạng')).toBeVisible()
+})
