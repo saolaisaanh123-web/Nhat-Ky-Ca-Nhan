@@ -71,7 +71,7 @@ progress::-moz-progress-bar { background: #79b6a3; border-radius: 20px }
 .water-actions { display: flex; justify-content: center }
 .water-actions button { width: min(44px, 50%); height: 44px; display: grid; place-items: center; padding: 0 }
 .journal { position: relative; background: linear-gradient(90deg,transparent 28px,#efb7c175 28px 29px,transparent 29px), repeating-linear-gradient(transparent 0 25px,#eadedf 25px 26px), var(--paper); padding: 14px 14px 13px 39px; min-height: 145px }
-.journal h2 { margin-bottom: 6px; padding-right: 34px }
+.journal h2 { margin-bottom: 6px }
 .tape { position: absolute; top: 3px; right: 8px; width: 65px; height: 19px; transform: rotate(10deg); background: repeating-linear-gradient(90deg,#fff4 0 1px,transparent 1px 8px), #b8dbc9d9; pointer-events: none }
 .excerpt p { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; white-space: pre-wrap }
 .journal-action { display: flex; justify-content: flex-end; margin-top: 9px }
@@ -112,3 +112,19 @@ progress::-moz-progress-bar { background: #79b6a3; border-radius: 20px }
 .bottom-nav { grid-template-columns: repeat(5, minmax(0, 1fr)) }
 .nav-item { display: contents }
 .nav-item button { justify-self: center }
+
+.card-sticker-row { display: flex; align-items: center; gap: 10px; min-width: 0 }
+.card-sticker-row .section-head { flex: 1; flex-wrap: wrap; align-items: center; gap: 4px 10px }
+.card-sticker { flex: none; pointer-events: none }
+.card-sticker .sticker,
+.sticker-settings .sticker { width: clamp(46px, 14vw, 66px); border-radius: 25%; font-size: 1.6rem }
+.habit-sticker .sticker { background: var(--yellow); transform: rotate(8deg) }
+.journal-sticker .sticker { background: var(--blue); transform: rotate(-9deg) }
+.journal-head { min-height: 52px; padding-right: 38px; margin-bottom: 6px }
+.journal-head .tape { top: 1px; right: 8px; width: 48px }
+.sticker-settings li { justify-content: start; gap: 12px }
+.sticker-settings .sticker { flex: none }
+@media (max-width: 380px) {
+  .journal-head .tape { width: 37px }
+  .journal-head { padding-right: 24px }
+}
