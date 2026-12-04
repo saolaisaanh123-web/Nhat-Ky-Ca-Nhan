@@ -76,3 +76,16 @@ test('lưu và gỡ sticker trang chủ', async ({ page }) => {
   await page.reload()
   await expect(page.locator('.journal-sticker')).toContainText('🦋')
 })
+
+test('hiện sticker mặc định và lưu lựa chọn từ bộ ảnh', async ({ page }) => {
+  await expect(page.locator('.habit-sticker img')).toHaveAttribute('src', /headphones/)
+  await expect(page.locator('.journal-right-sticker img')).toBeVisible()
+  await page.getByRole('button', { name: 'Cá nhân', exact: true }).click()
+  const picker = page.getByLabel('Ảnh có sẵn cho thói quen')
+  await picker.selectOption('white-tee')
+  await expect(picker).toBeEnabled()
+  await page.getByRole('button', { name: 'Trang chủ' }).click()
+  await expect(page.locator('.habit-sticker img')).toHaveAttribute('src', /white-tee/)
+  await page.reload()
+  await expect(page.locator('.habit-sticker img')).toHaveAttribute('src', /white-tee/)
+})
