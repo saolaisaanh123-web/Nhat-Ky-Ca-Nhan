@@ -19,7 +19,7 @@ export type StickerSlot = typeof stickerSlots[number]['id']
 export type JournalNote = { id: string; day: string; text: string; audio?: Blob }
 export type Memory = {
   id: string
-  kind: 'milestone' | 'letter' | 'decision' | 'lesson' | 'experiment'
+  kind: 'milestone' | 'letter' | 'decision' | 'lesson' | 'experiment' | 'reflection'
   title: string
   body: string
   created: string

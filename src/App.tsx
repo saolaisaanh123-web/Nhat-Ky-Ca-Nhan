@@ -164,7 +164,7 @@ function Workspace({ owner, exit }: { owner: string; exit: () => void }) {
         </main> : metric ? <Metrics day={tracker.days[today] ?? {}} save={updateDay} close={() => setMetric(false)} /> :
           tab === 'home' ? <Home saving={pendingTrackerWrites > 0} today={today} tracker={tracker} saveDay={updateDay} update={patch => { void updateDay(patch).catch(() => setError('Chưa thể lưu thông tin theo dõi.')) }} entries={active} edit={entry => { void open(entry) }} profile={() => navigate('profile')} metrics={() => setMetric(true)} /> :
           tab === 'calendar' ? <Archive entries={entries} today={today} tracker={tracker} initialDate={calendarDate} edit={(entry, day) => { void open(entry, day) }} restore={entry => persist({ ...entry, deleted_at: null, updated_at: new Date().toISOString() }, entry)} /> :
-          tab === 'insights' ? <Insights entries={active} tracker={tracker} today={today} choose={day => { setCalendarDate(day); navigate('calendar') }} /> :
+          tab === 'insights' ? <Insights entries={active} tracker={tracker} today={today} open={entry => { void open(entry) }} choose={day => { setCalendarDate(day); navigate('calendar') }} /> :
           <Profile importEntry={persist} today={today} entries={active} open={entry => { void open(entry) }} tracker={tracker} save={saveTracker} signOut={signOut} local={owner === localOwner} clear={async () => { await clearOwner(owner); trackerRef.current = emptyTracker; setTracker(emptyTracker); if (owner === localOwner) setEntries([]) }} />}
         <nav className="bottom-nav" aria-label="Điều hướng chính">
           {nav.map(({ id, label, icon: Icon }, index) => <div className="nav-item" key={id}>

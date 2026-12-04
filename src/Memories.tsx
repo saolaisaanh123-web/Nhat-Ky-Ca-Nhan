@@ -8,6 +8,7 @@ const categories = {
   decision: 'Quyết định',
   lesson: 'Bài học',
   experiment: 'Thử nghiệm',
+  reflection: 'Suy nghĩ về bài cũ',
 }
 const prompts = {
   milestone: 'Điều gì đã xảy ra và vì sao đáng nhớ?',
@@ -15,6 +16,7 @@ const prompts = {
   decision: 'Lựa chọn, lý do và kết quả bạn kỳ vọng',
   lesson: 'Điều gì bạn muốn ghi nhớ từ trải nghiệm này?',
   experiment: 'Giả thuyết, cách thực hiện và điều cần đo',
+  reflection: 'Bạn nghĩ gì khi đọc lại bài này?',
 }
 
 export function Memories({ today, entries, records, save, open }: {
@@ -50,7 +52,7 @@ export function Memories({ today, entries, records, save, open }: {
         const input = new FormData(form)
         const title = String(input.get('title') ?? '').trim()
         const body = String(input.get('body') ?? '').trim()
-        if (!title || !body) return
+        if (!title || !body || kind === 'reflection' && !source) return
         const date = String(input.get('date') ?? '') || undefined
         const outcome = String(input.get('outcome') ?? '').trim() || undefined
         const confidence = String(input.get('confidence') ?? '')
@@ -74,7 +76,7 @@ export function Memories({ today, entries, records, save, open }: {
           {kind === 'decision' && <label>Mức tự tin (0–100%)<input name="confidence" type="number" min="0" max="100" defaultValue={editing?.confidence} /></label>}
           <label>Kết quả và kết luận<textarea name="outcome" rows={2} maxLength={10000} defaultValue={editing?.outcome} /></label>
         </>}
-        {kind !== 'letter' && <label>Bài nhật ký liên quan<select value={source} onChange={event => setSource(event.target.value)}>
+        {kind !== 'letter' && <label>Bài nhật ký liên quan<select required={kind === 'reflection'} value={source} onChange={event => setSource(event.target.value)}>
           <option value="">Chọn bài viết (tùy chọn)</option>
           {entries.map(entry => <option key={entry.id} value={entry.id}>{entry.day} · {entry.title || 'Không có tiêu đề'}</option>)}
         </select></label>}
