@@ -48,6 +48,7 @@ test('chỉ số và thói quen phản ánh thao tác thật và không tràn m�
   await page.getByRole('button', { name: 'Trang chủ' }).click()
   await page.getByRole('checkbox', { name: 'Đọc sách' }).check()
   await expect(page.getByText('1/1 hoàn thành')).toBeVisible()
+  await expect(page.getByRole('region', { name: 'Thói quen hôm nay' })).toHaveAttribute('aria-busy', 'false')
   await page.reload()
   await expect(page.getByRole('button', { name: 'Rất vui' })).toHaveAttribute('aria-pressed', 'true')
   await expect(page.getByText('1/1 hoàn thành')).toBeVisible()

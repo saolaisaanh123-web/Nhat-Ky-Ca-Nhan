@@ -12,6 +12,7 @@ export function MoodFace({ index }: { index: number }) {
   </svg>
 }
 type Props = {
+  saving: boolean
   today: string
   tracker: Tracker
   update: (patch: Partial<Day>) => void
@@ -20,7 +21,7 @@ type Props = {
   profile: () => void
   metrics: () => void
 }
-export default function Home({ today, tracker, update, entries, edit, profile, metrics }: Props) {
+export default function Home({ saving, today, tracker, update, entries, edit, profile, metrics }: Props) {
   const day = tracker.days[today] ?? {}
   const done = day.done ?? []
   const completed = tracker.habits.filter(habit => done.includes(habit.id)).length
@@ -36,7 +37,7 @@ export default function Home({ today, tracker, update, entries, edit, profile, m
       <h2 id="mood-title">Hôm nay bạn thấy thế nào?</h2>
       <div className="mood-row">{moods.map((mood, i) => <button key={mood} aria-pressed={day.mood === i} onClick={() => update({ mood: i })}><span className="face" style={{ background: colors[i] }}><MoodFace index={i} /></span><span>{mood}</span></button>)}</div>
     </section>
-    <section className="paper habits">
+    <section className="paper habits" aria-label="Thói quen hôm nay" aria-busy={saving}>
       <div className="section-head"><h2>Thói quen hôm nay</h2><span className="count">{completed}/{tracker.habits.length} hoàn thành</span></div>
       {tracker.habits.length === 0 ? <div className="empty-habits"><p>Bắt đầu bằng một thói quen nhỏ mà bạn muốn duy trì.</p><button className="quiet" onClick={profile}><Plus size={16} /> Thêm thói quen</button></div> :
         <div className="habit-list">{tracker.habits.map(habit => <label key={habit.id}><input type="checkbox" checked={done.includes(habit.id)} onChange={event => update({ done: event.target.checked ? [...done, habit.id] : done.filter(id => id !== habit.id) })} />{habit.label}</label>)}</div>}

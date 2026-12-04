@@ -42,6 +42,7 @@ function Workspace({ owner, exit }: { owner: string; exit: () => void }) {
   const [tab, setTab] = useState<Tab>('home')
   const [entries, setEntries] = useState<Entry[]>([])
   const [tracker, setTracker] = useState<Tracker>(emptyTracker)
+  const [pendingTrackerWrites, setPendingTrackerWrites] = useState(0)
   const trackerRef = useRef(emptyTracker)
   const [editing, setEditing] = useState<Editing>()
   const [opening, setOpening] = useState(false)
@@ -95,6 +96,7 @@ function Workspace({ owner, exit }: { owner: string; exit: () => void }) {
     const previous = trackerRef.current
     trackerRef.current = value
     setTracker(value)
+    setPendingTrackerWrites(count => count + 1)
     try {
       await write(owner + ':tracker', value)
     } catch (reason) {
@@ -103,6 +105,8 @@ function Workspace({ owner, exit }: { owner: string; exit: () => void }) {
         setTracker(previous)
       }
       throw reason
+    } finally {
+      setPendingTrackerWrites(count => count - 1)
     }
   }
   function updateDay(patch: Partial<Day>) {
@@ -127,7 +131,7 @@ function Workspace({ owner, exit }: { owner: string; exit: () => void }) {
       <Editor owner={owner} day={editing.day} existing={editing.entry} initial={editing.initial} onSave={finishEditor} onTrash={() => finishEditor()} onClose={() => setEditing(undefined)} /> :
       <>
         {metric ? <Metrics day={tracker.days[today] ?? {}} save={updateDay} close={() => setMetric(false)} /> :
-          tab === 'home' ? <Home today={today} tracker={tracker} update={patch => { void updateDay(patch).catch(() => setError('Chưa thể lưu thông tin theo dõi.')) }} entries={active} edit={entry => { void open(entry) }} profile={() => navigate('profile')} metrics={() => setMetric(true)} /> :
+          tab === 'home' ? <Home saving={pendingTrackerWrites > 0} today={today} tracker={tracker} update={patch => { void updateDay(patch).catch(() => setError('Chưa thể lưu thông tin theo dõi.')) }} entries={active} edit={entry => { void open(entry) }} profile={() => navigate('profile')} metrics={() => setMetric(true)} /> :
           tab === 'calendar' ? <Archive entries={entries} today={today} edit={(entry, day) => { void open(entry, day) }} restore={entry => persist({ ...entry, deleted_at: null, updated_at: new Date().toISOString() }, entry)} /> :
           tab === 'insights' ? <Insights entries={active} tracker={tracker} /> :
           <Profile tracker={tracker} save={saveTracker} signOut={signOut} local={owner === localOwner} clear={async () => { await clearOwner(owner); trackerRef.current = emptyTracker; setTracker(emptyTracker); if (owner === localOwner) setEntries([]) }} />}
