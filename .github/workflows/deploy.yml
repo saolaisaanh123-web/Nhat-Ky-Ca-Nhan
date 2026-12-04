@@ -27,6 +27,28 @@ jobs:
           cache: npm
       - uses: actions/configure-pages@v5
       - run: npm ci
+      - name: Check Supabase configuration
+        run: |
+          node --input-type=module <<'EOF'
+          const url = process.env.VITE_SUPABASE_URL?.trim()
+          const key = process.env.VITE_SUPABASE_ANON_KEY?.trim()
+          if (!url && !key) {
+            console.log('::notice title=Supabase::No variables supplied. Deploying device mode.')
+          } else if (!url || !key) {
+            console.log('::warning title=Supabase::Set both VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY.')
+          } else {
+            let valid = false
+            try {
+              const parsed = new URL(url)
+              valid = parsed.protocol === 'https:' && parsed.hostname.endsWith('.supabase.co') &&
+                parsed.pathname === '/' && !parsed.username && !parsed.password && !parsed.search && !parsed.hash
+            } catch {
+              // Only report the validation result. Never print the configured values.
+            }
+            if (valid) console.log('::notice title=Supabase::Project URL format is valid and a key is configured.')
+            else console.log('::warning title=Supabase::Use the Project URL in VITE_SUPABASE_URL, in the form https://project-ref.supabase.co.')
+          }
+          EOF
       - run: npm run build
       - uses: actions/upload-pages-artifact@v3
         with:

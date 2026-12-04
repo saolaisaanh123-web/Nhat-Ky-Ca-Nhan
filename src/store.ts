@@ -2,8 +2,25 @@ import { openDB } from 'idb'
 import { createClient } from '@supabase/supabase-js'
 import type { Draft, Entry, Tracker } from './model'
 
-const { VITE_SUPABASE_URL: url, VITE_SUPABASE_ANON_KEY: key } = import.meta.env
-export const supabase = url && key ? createClient(url, key) : null
+function configureSupabase() {
+  const url = import.meta.env.VITE_SUPABASE_URL?.trim()
+  const key = import.meta.env.VITE_SUPABASE_ANON_KEY?.trim()
+  if (!url && !key) return { client: null, error: '' }
+  if (!url || !key) {
+    return { client: null, error: 'Cấu hình đăng nhập thiếu Project URL hoặc khóa Publishable của Supabase.' }
+  }
+
+  try {
+    return { client: createClient(url, key), error: '' }
+  } catch {
+    return {
+      client: null,
+      error: 'Không khởi tạo được đăng nhập. Kiểm tra VITE_SUPABASE_URL là Project URL đầy đủ, dạng https://mã-dự-án.supabase.co, và VITE_SUPABASE_ANON_KEY là khóa Publishable hoặc anon.',
+    }
+  }
+}
+
+export const { client: supabase, error: supabaseConfigError } = configureSupabase()
 export const localOwner = 'device'
 
 let database: ReturnType<typeof openDB> | undefined
