@@ -87,3 +87,20 @@ select to_regclass('public.habits') as habits,
 - Nhấn +5, +10, thêm set tùy chỉnh, sửa số cái và hoàn tác set cuối. Tải lại và kiểm tra tổng ngày cùng mục tiêu trong trang Cá nhân.
 - Tải PNG và ảnh HEIC dưới 2 MB. Kiểm tra xem trước, đổi tên, chọn ảnh trang chủ. Dán vào bài, kéo và đổi cỡ, lưu bài rồi xóa sticker khỏi thư viện. Mở lại bài và kiểm tra ảnh vẫn còn.
 - Mở cùng tài khoản ở thiết bị thứ hai, kiểm tra dữ liệu đã đồng bộ. Thử mở sticker đã tải khi mất mạng. Xuất ZIP và nhập lại, kiểm tra bài và sticker không trùng.
+
+### Giai đoạn 3 trên Supabase
+
+1. Xuất ZIP. Chạy `supabase/migrations/20261205020000_trash_cleanup.sql` trong **SQL Editor → New query → Primary Database**, hoặc dùng CLI nếu dự án đã được liên kết và quản lý migration qua CLI.
+2. Mở **Authentication → Sign In / Providers** và kiểm tra **Allow new users to sign up** đang tắt. Dùng tài khoản đã tạo trước để thử đăng nhập. Cấu hình local tắt đăng ký riêng với dự án online.
+3. Tạo một chuỗi ngẫu nhiên ít nhất 32 ký tự. Trong **Edge Functions → Secrets**, lưu chuỗi đó với tên `TRASH_CLEANUP_SECRET`. Trong **Vault**, lưu chính chuỗi đó dưới tên `archive_trash_cleanup_secret`, và lưu Project URL dưới tên `archive_project_url`. Giữ giá trị riêng tư.
+4. Triển khai function `trash-cleanup` từ `supabase/functions/trash-cleanup/index.ts`. Với CLI đã liên kết, chạy `supabase functions deploy trash-cleanup --no-verify-jwt`. Nếu tạo tại Dashboard, đặt tên đúng, dán nội dung file và tắt **Verify JWT**. Function tự xác thực bằng secret ở bước 3.
+5. Chạy `supabase/ops/schedule-trash-cleanup.sql` trong Primary Database. Tác vụ chạy phút 17 mỗi giờ theo UTC và xử lý tối đa 100 bài cùng 100 tệp mỗi lượt. Kiểm tra Cron và Edge Function Logs sau lần chạy đầu. Để kiểm tra cấu hình trong SQL Editor, chạy `select jobname, schedule, active from cron.job where jobname = 'archive-trash-cleanup';`.
+
+**Rollback.** Tạm dừng lịch bằng `select cron.unschedule('archive-trash-cleanup');` nếu lịch đã được tạo, rồi triển khai frontend ở commit `d08adb5`. Giữ bảng, trigger và hàng đợi trên Supabase để ngăn bản ngoại tuyến khôi phục mục đã xóa. Các bài đã xóa vĩnh viễn chỉ có thể phục hồi nội dung từ bản sao lưu có trước khi xóa. Muốn nhập lại một bài đã xóa từ ZIP lên Supabase, tạo bài mới từ nội dung sao lưu để dùng UUID mới. Có thể triển khai lại frontend Giai đoạn 3 và chạy lại script lập lịch để tiếp tục.
+
+### Checklist Giai đoạn 3 trên iPhone Safari
+
+- Trong **Cá nhân**, bật PIN và chọn 1 phút. Thử khóa ngay, mở lại bằng PIN đúng, nhập PIN sai, để ứng dụng nền hơn 1 phút rồi quay lại. Tải lại trang cũng phải yêu cầu PIN.
+- Dùng **Chia sẻ → Thêm vào MH chính**. Mở biểu tượng mới khi đang có mạng, tải lại một lần, sau đó bật chế độ máy bay. Viết bài có ảnh, đóng rồi mở lại ứng dụng. Bật mạng, mở lại app và kiểm tra bài đã xuất hiện ở thiết bị khác.
+- Dùng bài thử đã sao lưu. Chuyển bài vào thùng rác, hủy xác nhận xóa một lần rồi xác nhận. Kiểm tra bài biến mất và không thể khôi phục bằng thiết bị thứ hai.
+- Kiểm tra bucket `entry-images` vẫn private. Sau lượt dọn rác thành công, kiểm tra ảnh chỉ dùng bởi bài thử đã được xóa.

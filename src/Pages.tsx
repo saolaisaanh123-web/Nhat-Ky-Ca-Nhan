@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { CalendarDays, ChartNoAxesColumn, ImagePlus, Plus, Trash2 } from 'lucide-react'
 import { dateKey, displayDate, entryTags, moods, normalize, visibleEntries, type Day, type Entry, type Tracker } from './model'
 import { ErrorNotice } from './Editor'
@@ -12,8 +12,8 @@ import { Memories } from './Memories'
 import { MonthCalendar, YearPixels } from './Daily'
 import { readImage, supabase } from './store'
 
-export function Archive({ entries, today, tracker, initialDate, edit, restore }: {
-  entries: Entry[]; today: string; tracker: Tracker; initialDate: string; edit: (entry?: Entry, day?: string) => void; restore: (entry: Entry) => Promise<void>
+export function Archive({ entries, today, tracker, initialDate, edit, restore, erase }: {
+  entries: Entry[]; today: string; tracker: Tracker; initialDate: string; edit: (entry?: Entry, day?: string) => void; restore: (entry: Entry) => Promise<void>; erase: (entry: Entry) => Promise<void>
 }) {
   const [date, setDate] = useState(initialDate)
   const [query, setQuery] = useState('')
@@ -21,6 +21,12 @@ export function Archive({ entries, today, tracker, initialDate, edit, restore }:
   const [trash, setTrash] = useState(false)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  async function trashAction(action: () => Promise<void>, fallback: string) {
+    setBusy(true)
+    setError('')
+    try { await action() } catch (reason) { setError(reason instanceof Error ? reason.message : fallback) }
+    finally { setBusy(false) }
+  }
   const visible = visibleEntries(entries, trash)
   const tags = [...new Set(visible.flatMap(entry => entryTags(entry.body)))].sort()
   const results = visible.filter(entry => (!tag || entryTags(entry.body).includes(tag)) && (!date || date === entry.day) && normalize(entry.title + ' ' + entry.body).includes(normalize(query.trim())))
@@ -34,7 +40,13 @@ export function Archive({ entries, today, tracker, initialDate, edit, restore }:
       <label>Lọc theo ngày<input type="date" value={date} onChange={event => setDate(event.target.value)} /></label>
       {trash && <p>Bạn có thể khôi phục bài trong 30 ngày kể từ khi chuyển vào thùng rác.</p>}
       {error && <ErrorNotice>{error}</ErrorNotice>}
-      {results.length === 0 ? <p>Chưa có bài viết phù hợp.</p> : <ul className="record-list">{results.map(entry => <li key={entry.id}><div><strong>{entry.title || 'Không có tiêu đề'}</strong><p>{displayDate(entry.day)}</p></div>{trash ? <button className="quiet" disabled={busy} onClick={async () => { setBusy(true); setError(''); try { await restore(entry) } catch { setError('Khôi phục chưa thành công. Hãy thử lại.') } finally { setBusy(false) } }}>Khôi phục</button> : <button className="quiet" onClick={() => edit(entry)}>Mở bài</button>}</li>)}</ul>}
+      {results.length === 0 ? <p>Chưa có bài viết phù hợp.</p> : <ul className="record-list">{results.map(entry => <li key={entry.id}><div><strong>{entry.title || 'Không có tiêu đề'}</strong><p>{displayDate(entry.day)}</p></div>{trash ? <div className="actions">
+        <button className="quiet" disabled={busy} onClick={() => void trashAction(() => restore(entry), 'Khôi phục chưa thành công.')}>Khôi phục</button>
+        <button className="quiet" disabled={busy} onClick={() => {
+          if (confirm('Xóa vĩnh viễn bài này và ảnh đính kèm không còn được sử dụng? Bạn sẽ không thể khôi phục.'))
+            void trashAction(() => erase(entry), 'Xóa vĩnh viễn chưa thành công.')
+        }}>Xóa vĩnh viễn</button>
+      </div> : <button className="quiet" onClick={() => edit(entry)}>Mở bài</button>}</li>)}</ul>}
     </section></main>
 }
 
@@ -77,8 +89,8 @@ export function Insights({ tracker, entries, today, choose, open }: { tracker: T
     <YearPixels days={tracker.days} today={today} choose={choose} /></main>
 }
 
-export function Profile({ owner, allEntries, restoreAccount, tracker, save, signOut, local, clear, today, entries, open, importEntry, englishEntry }: {
-  owner: string; allEntries: Entry[]; restoreAccount: (records: AccountRecord[]) => Promise<void>
+export function Profile({ extras, owner, allEntries, restoreAccount, tracker, save, signOut, local, clear, today, entries, open, importEntry, englishEntry }: {
+  extras: ReactNode; owner: string; allEntries: Entry[]; restoreAccount: (records: AccountRecord[]) => Promise<void>
   tracker: Tracker; save: (value: Tracker) => Promise<void>; signOut: () => Promise<void>; local: boolean; clear: () => Promise<void>; today: string; entries: Entry[]; open: (entry: Entry) => void; importEntry: (entry: Entry) => Promise<void>; englishEntry: string
 }) {
   useEffect(() => {
@@ -107,6 +119,7 @@ export function Profile({ owner, allEntries, restoreAccount, tracker, save, sign
       <label>Mục tiêu ngủ (giờ)<input name="sleepGoal" type="number" min="1" max="24" step="0.5" defaultValue={tracker.sleepGoal} /></label>
       <button className="primary" disabled={busy}>Lưu mục tiêu</button></form>
     </section>
+    {extras}
     <StickerLibrary tracker={tracker} save={save} />
     <Habits today={today} habits={tracker.habits} save={habits => save({ ...tracker, habits })} />
     <Memories today={today} entries={entries} records={tracker.memories ?? []} save={memories => save({ ...tracker, memories })} open={open} />

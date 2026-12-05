@@ -1,3 +1,5 @@
+import { PrivacyLock, type PrivacyControls } from './PrivacyLock'
+import { useInstallApp } from './InstallApp'
 import { TrackingPage } from './TrackingPage'
 import { useEffect, useRef, useState } from 'react'
 import { CalendarDays, ChartNoAxesColumn, House, Plus, UserRound } from 'lucide-react'
@@ -6,7 +8,7 @@ import { QuickCapture } from './QuickCapture'
 import Editor, { ErrorNotice } from './Editor'
 import { Archive, Insights, Profile } from './Pages'
 import { dateKey, emptyDraft, emptyTracker, visibleEntries, type Day, type Draft, type Entry, type Tracker } from './model'
-import { clearOwner, entriesFor, hasPendingEntries, importAccountBackup, loadDraft, loadTracker, localOwner, saveEntry, supabase, supabaseConfigError, syncAccount, syncEntries, pendingAccountData, saveDraftData, saveTrackerData } from './store'
+import { clearOwner, entriesFor, hasPendingEntries, importAccountBackup, loadDraft, loadTracker, localOwner, saveEntry, supabase, supabaseConfigError, syncAccount, syncEntries, pendingAccountData, purgeEntry, saveDraftData, saveTrackerData } from './store'
 
 const nav = [
   { id: 'home', label: 'Trang chủ', icon: House },
@@ -41,7 +43,8 @@ function SignIn({ enter }: { enter: () => void }) {
   </main>
 }
 
-function Workspace({ owner, exit }: { owner: string; exit: () => void }) {
+function Workspace({ owner, exit, privacy }: { owner: string; exit: () => void; privacy: PrivacyControls }) {
+  const install = useInstallApp()
   const [tab, setTab] = useState<Tab>('home')
   const [entries, setEntries] = useState<Entry[]>([])
   const [tracker, setTracker] = useState<Tracker>(emptyTracker)
@@ -111,10 +114,17 @@ function Workspace({ owner, exit }: { owner: string; exit: () => void }) {
     }
     const reconnect = () => { sync(); syncSettings() }
     const timer = window.setInterval(() => {
-      if (navigator.onLine && document.visibilityState === 'visible') syncSettings()
+      if (navigator.onLine && document.visibilityState === 'visible') reconnect()
     }, 20000)
+    const resume = () => { if (navigator.onLine && document.visibilityState === 'visible') reconnect() }
     window.addEventListener('online', reconnect)
-    return () => { active = false; window.clearInterval(timer); window.removeEventListener('online', reconnect) }
+    document.addEventListener('visibilitychange', resume)
+    return () => {
+      active = false
+      window.clearInterval(timer)
+      window.removeEventListener('online', reconnect)
+      document.removeEventListener('visibilitychange', resume)
+    }
   }, [owner])
 
   async function open(entry?: Entry, day = today, append?: string) {
@@ -184,6 +194,7 @@ function Workspace({ owner, exit }: { owner: string; exit: () => void }) {
   const active = visibleEntries(entries, false)
   return <div className="shell">
     <a href="#content" className="skip">Tới nội dung</a>
+    {privacy.enabled && <button className="quiet lock-now" onClick={privacy.lock}>Khóa ngay</button>}
     {logoutPrompt && <section className="paper form" aria-label="Dữ liệu chờ đồng bộ">
       <h2>Còn dữ liệu chờ đồng bộ</h2>
       <p>Bạn có thể đồng bộ trước hoặc đăng xuất và giữ phần đang chờ trong trình duyệt này.</p>
@@ -209,9 +220,9 @@ function Workspace({ owner, exit }: { owner: string; exit: () => void }) {
           <QuickCapture day={today} notes={tracker.notes ?? []} save={notes => saveTracker({ ...trackerRef.current, notes })} openEntry={body => { void open(undefined, today, body) }} />
         </main> : metric ? <TrackingPage tracker={tracker} today={today} save={(date, patch) => updateDay(patch, date)} close={() => setMetric(false)} /> :
           tab === 'home' ? <Home saving={pendingTrackerWrites > 0} today={today} tracker={tracker} saveDay={updateDay} update={patch => { void updateDay(patch).catch(() => setError('Chưa thể lưu thông tin theo dõi.')) }} entries={active} edit={entry => { void open(entry) }} profile={() => navigate('profile')} metrics={() => setMetric(true)} /> :
-          tab === 'calendar' ? <Archive entries={entries} today={today} tracker={tracker} initialDate={calendarDate} edit={(entry, day) => { void open(entry, day) }} restore={entry => persist({ ...entry, deleted_at: null, updated_at: new Date().toISOString() }, entry)} /> :
+          tab === 'calendar' ? <Archive erase={async entry => { await purgeEntry(owner, entry); setEntries(current => current.filter(item => item.id !== entry.id)) }} entries={entries} today={today} tracker={tracker} initialDate={calendarDate} edit={(entry, day) => { void open(entry, day) }} restore={entry => persist({ ...entry, deleted_at: null, updated_at: new Date().toISOString() }, entry)} /> :
           tab === 'insights' ? <Insights entries={active} tracker={tracker} today={today} open={entry => { void open(entry) }} choose={day => { setCalendarDate(day); navigate('calendar') }} /> :
-          <Profile owner={owner} allEntries={entries} restoreAccount={async records => {
+          <Profile extras={<>{privacy.settings}{install}</>} owner={owner} allEntries={entries} restoreAccount={async records => {
             const restored = await importAccountBackup(owner, records)
             trackerRef.current = restored
             setTracker(restored)
@@ -235,5 +246,7 @@ export default function App() {
   }, [])
   if (owner === undefined) return <main className="subpage" aria-busy="true"><p role="status">Đang kiểm tra đăng nhập…</p><div className="skeleton" /></main>
   if (owner === null) return <SignIn enter={() => { localStorage.setItem('archive-device', '1'); setOwner(localOwner) }} />
-  return <Workspace key={owner} owner={owner} exit={() => { localStorage.removeItem('archive-device'); setOwner(null) }} />
+  return <PrivacyLock key={owner} owner={owner}>{privacy =>
+    <Workspace privacy={privacy} owner={owner} exit={() => { localStorage.removeItem('archive-device'); setOwner(null) }} />
+  }</PrivacyLock>
 }

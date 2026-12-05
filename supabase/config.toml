@@ -13,3 +13,6 @@ enable_signup = false
 
 [functions.archive-ai]
 verify_jwt = false
+
+[functions.trash-cleanup]
+verify_jwt = false
