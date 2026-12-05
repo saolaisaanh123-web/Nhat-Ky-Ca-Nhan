@@ -216,8 +216,8 @@ test('sao lưu ZIP và nhập lại hai lần không nhân bản bài', async ({
     mimeType: 'image/png',
     buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/iZk9HQAAAABJRU5ErkJggg==', 'base64'),
   }
-  await page.locator('input[type=file]').setInputFiles(image)
-  await expect(page.getByRole('img', { name: 'Ảnh đính kèm bài viết' })).toBeVisible()
+  await page.locator('input[type=file]').setInputFiles([image, { ...image, name: 'second.png' }])
+  await expect(page.getByRole('img', { name: 'Ảnh đính kèm bài viết 2' })).toBeVisible()
   await page.getByRole('button', { name: 'Lưu bài', exact: true }).click()
   await page.getByRole('button', { name: 'Cá nhân', exact: true }).click()
   await page.getByLabel('Chọn ảnh sticker', { exact: true }).setInputFiles(image)
@@ -229,6 +229,7 @@ test('sao lưu ZIP và nhập lại hai lần không nhân bản bài', async ({
   expect(file).toBeTruthy()
   const paths = Object.keys(unzipSync(await readFile(file!)))
   expect(paths).toEqual(expect.arrayContaining(['archive.json', expect.stringMatching(/^images\//), expect.stringMatching(/^stickers\//)]))
+  expect(paths.filter(path => path.startsWith('images/'))).toHaveLength(2)
   const input = page.getByLabel('Nhập bản sao ZIP')
   for (let repeat = 0; repeat < 2; repeat++) {
     page.once('dialog', dialog => dialog.accept())
@@ -248,7 +249,7 @@ test('sao lưu ZIP và nhập lại hai lần không nhân bản bài', async ({
     await expect(fresh.getByRole('button', { name: 'Xóa sticker' })).toBeVisible()
     await fresh.getByRole('button', { name: 'Lịch', exact: true }).click()
     await fresh.getByRole('button', { name: 'Mở bài' }).click()
-    await expect(fresh.getByRole('img', { name: 'Ảnh đính kèm bài viết' })).toBeVisible()
+    await expect(fresh.getByRole('img', { name: 'Ảnh đính kèm bài viết 2' })).toBeVisible()
   } finally { await fresh.close() }
 
 })
@@ -332,7 +333,7 @@ test('giữ giao diện tối và mở ngày có bài từ heatmap', async ({ pa
   await page.getByLabel('Tiêu đề', { exact: true }).fill('Bài hiện trên heatmap')
   await page.getByRole('button', { name: 'Lưu bài', exact: true }).click()
   await page.getByRole('button', { name: 'Cá nhân', exact: true }).click()
-  await page.getByLabel('Giao diện', { exact: true }).selectOption('dark')
+  await page.getByRole('combobox', { name: 'Giao diện', exact: true }).selectOption('dark')
   await page.reload()
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
   await page.getByRole('button', { name: 'Phân tích', exact: true }).click()
