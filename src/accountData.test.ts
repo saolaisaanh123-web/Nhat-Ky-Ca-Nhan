@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { compareStamps, mergeBackupPayload, recordChanges, trackerFromRecords, trackerRecords } from './accountData'
+import { compareStamps, mergeBackupPayload, recordChanges, samePayload, trackerFromRecords, trackerRecords } from './accountData'
 import { createArchive, openArchive } from './archiveZip'
 import { emptyTracker } from './model'
 
@@ -26,6 +26,11 @@ describe('dữ liệu theo tài khoản', () => {
     const current = { record_key, updated_at, payload: [{ id: '1', label: 'Tên mới' }] }
     const backup = { record_key, updated_at, payload: [{ id: '1', label: 'Tên cũ' }, { id: '2', label: 'Đọc sách' }] }
     expect(mergeBackupPayload(backup, current)).toEqual([{ id: '1', label: 'Tên mới' }, { id: '2', label: 'Đọc sách' }])
+  })
+
+  it('so sánh payload không phụ thuộc thứ tự khóa do PostgreSQL trả về', () => {
+    expect(samePayload({ mood: 1, done: ['a'], water: undefined }, { done: ['a'], mood: 1 })).toBe(true)
+    expect(samePayload({ mood: 1 }, { mood: 2 })).toBe(false)
   })
 
   it('đọc lại bản ZIP có cùng ID và giữ các ngày cũ', async () => {

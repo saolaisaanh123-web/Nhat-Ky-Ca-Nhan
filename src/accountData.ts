@@ -106,3 +106,16 @@ export function mergeBackupPayload(backup: AccountRecord, current: AccountRecord
   }
   return current.payload
 }
+
+export function samePayload(left: unknown, right: unknown): boolean {
+  if (left === right) return true
+  if (Array.isArray(left) && Array.isArray(right))
+    return left.length === right.length && left.every((item, index) => samePayload(item, right[index]))
+  if (!left || !right || typeof left !== 'object' || typeof right !== 'object' ||
+    Array.isArray(left) || Array.isArray(right)) return false
+  const a = left as Record<string, unknown>
+  const b = right as Record<string, unknown>
+  const keys = Object.keys(a).filter(key => a[key] !== undefined)
+  return keys.length === Object.values(b).filter(value => value !== undefined).length &&
+    keys.every(key => Object.hasOwn(b, key) && samePayload(a[key], b[key]))
+}

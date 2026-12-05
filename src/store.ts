@@ -1,6 +1,6 @@
 import { openDB } from 'idb'
 import { createClient } from '@supabase/supabase-js'
-import { compareStamps, dataBlob, decodeRecord, encodeRecord, mergeBackupPayload, recordChanges, trackerFromRecords, trackerRecords, type AccountRecord } from './accountData'
+import { compareStamps, dataBlob, decodeRecord, encodeRecord, mergeBackupPayload, recordChanges, samePayload, trackerFromRecords, trackerRecords, type AccountRecord } from './accountData'
 import type { Draft, Entry, EntryRevision, Tracker } from './model'
 
 function configureSupabase() {
@@ -306,7 +306,10 @@ export async function syncAccount(owner: string) {
         key: record.record_key, value: payload, stamp: record.updated_at,
       }).single()
       if (error) throw error
-      const winner = await decodeRecord(data as AccountRecord)
+      const returned = data as AccountRecord
+      const winner = await decodeRecord(returned)
+      const winnerDiffers = compareStamps(winner.updated_at, record.updated_at) !== 0 ||
+        !samePayload(payload, returned.payload)
       const serverLost = serverCopy && compareStamps(winner.updated_at, serverCopy.updated_at) > 0 &&
         (!record.baseStamp || compareStamps(serverCopy.updated_at, record.baseStamp) > 0)
       const prior = serverLost ? await decodeRecord(serverCopy) : null
@@ -318,13 +321,13 @@ export async function syncAccount(owner: string) {
         await tx.store.put(prior, owner + ':sync-conflict:' + prior.record_key + ':' + prior.updated_at)
       }
       if (pending?.updated_at === record.updated_at) {
-        if (compareStamps(winner.updated_at, record.updated_at) > 0) {
+        if (winnerDiffers) {
           conflicts++
           await tx.store.put(record, owner + ':sync-conflict:' + record.record_key + ':' + record.updated_at)
         }
         await tx.store.put(winner, accountPrefix(owner) + winner.record_key)
         await tx.store.delete(outboxKey)
-      } else if (pending && compareStamps(winner.updated_at, record.updated_at) === 0) {
+      } else if (pending && !winnerDiffers) {
         await tx.store.put({ ...pending, baseStamp: winner.updated_at }, outboxKey)
       }
       await tx.done
