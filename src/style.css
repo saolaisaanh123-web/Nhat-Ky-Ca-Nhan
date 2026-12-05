@@ -64,12 +64,12 @@ progress::-moz-progress-bar { background: #79b6a3; border-radius: 20px }
 .metric { min-height: 112px; padding: 11px 5px 5px; border: 1px solid #fff8; border-radius: 17px; box-shadow: var(--shadow); text-align: center }
 .metric h2 { font-size: clamp(.83rem, 3.8vw, 1rem); align-items: center; justify-content: center; gap: 4px; display: flex; font-weight: 900 }
 .metric p { margin-top: 5px; font-size: .88rem }
-.water { background: var(--blue) }
+.pushups { background: var(--blue) }
 .sleep { background: var(--yellow) }
-.steps { background: var(--peach) }
+.expenses { background: var(--peach) }
 .metric-art { margin: 9px auto 6px; stroke-width: 1.5; transform: rotate(-12deg) }
-.water-actions { display: flex; justify-content: center }
-.water-actions button { width: min(44px, 50%); height: 44px; display: grid; place-items: center; padding: 0 }
+.metric-actions { display: flex; justify-content: center }
+.metric-actions button { width: min(44px, 50%); height: 44px; display: grid; place-items: center; padding: 0 }
 .journal { position: relative; background: linear-gradient(90deg,transparent 28px,#efb7c175 28px 29px,transparent 29px), repeating-linear-gradient(transparent 0 25px,#eadedf 25px 26px), var(--paper); padding: 14px 14px 13px 39px; min-height: 145px }
 .journal h2 { margin-bottom: 6px }
 .tape { position: absolute; top: 3px; right: 8px; width: 65px; height: 19px; transform: rotate(10deg); background: repeating-linear-gradient(90deg,#fff4 0 1px,transparent 1px 8px), #b8dbc9d9; pointer-events: none }
@@ -186,3 +186,18 @@ audio { max-width: 100% }
   .print-journal article { margin-block: 1em; overflow-wrap: anywhere }
   .print-journal h2 { break-after: avoid }
 }
+.tracking-bars { display: grid; gap: .2rem; padding-block: .5rem; border-bottom: 1px solid #e8d4dc }
+.tracking-bars label { display: grid; grid-template-columns: minmax(7rem, 1fr) 2fr; align-items: center; gap: .6rem }
+.tracking-bars progress { width: 100% }
+.metric.expenses h2 { overflow-wrap: anywhere }
+.sticker-preview { width: 4rem; height: 4rem; object-fit: contain }
+.sticker-board { position: relative; min-height: 16rem; border: 1px dashed #bc92a5; border-radius: 1rem; background: #fff6fa }
+.sticker-piece { position: absolute; padding: 0; border: 0; background: none; transform: translate(-50%, -50%); touch-action: none }
+.sticker-piece img { width: 100%; display: block; pointer-events: none }
+.sticker-piece[aria-pressed="true"] { outline: 2px dashed #975772; border-radius: 4px }
+.sticker-board { overflow: hidden }
+.subpage, .form { grid-template-columns: minmax(0, 1fr) }
+.form :is(input, select, textarea) { max-width: 100% }
+.form label:has(> input[type="checkbox"]) { display: flex; align-items: center }
+.form label > input[type="checkbox"] { width: 1.1rem; min-height: 1.1rem; flex: none }
+.record-list li { flex-wrap: wrap; overflow-wrap: anywhere }

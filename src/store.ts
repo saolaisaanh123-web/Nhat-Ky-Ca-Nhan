@@ -1,7 +1,8 @@
+import { stickerImagePattern } from './stickers'
 import { openDB } from 'idb'
 import { createClient } from '@supabase/supabase-js'
-import { compareStamps, dataBlob, decodeRecord, encodeRecord, mergeBackupPayload, recordChanges, samePayload, trackerFromRecords, trackerRecords, type AccountRecord } from './accountData'
-import type { Draft, Entry, EntryRevision, Tracker } from './model'
+import { blobData, compareStamps, dataBlob, decodeRecord, encodeRecord, mergeBackupPayload, recordChanges, samePayload, trackerFromRecords, trackerRecords, type AccountRecord } from './accountData'
+import type { Draft, Entry, EntryRevision, LibrarySticker, Tracker } from './model'
 
 function configureSupabase() {
   const url = import.meta.env.VITE_SUPABASE_URL?.trim()
@@ -43,7 +44,7 @@ export function draftKey(owner: string, day: string, id?: string) {
 export const loadDraft = (owner: string, day: string, id?: string) => read<Draft>(draftKey(owner, day, id))
 export const loadTracker = (owner: string) => read<Tracker>(owner + ':tracker')
 
-const entryFields = 'id, day, title, body, image, updated_at, deleted_at'
+const entryFields = 'id, day, title, body, image, updated_at, deleted_at, sticker_placements'
 type PendingEntry = { entry: Entry; baseVersion: string | null }
 
 async function recordsFor<T>(prefix: string): Promise<T[]> {
@@ -284,7 +285,41 @@ export async function pendingAccountData(owner: string) {
 }
 
 function validRecordKey(key: string) {
-  return /^(setting:[A-Za-z][A-Za-z0-9_]{0,63}|day:\d{4}-\d{2}-\d{2}|(?:draft|note):[a-z0-9-]{1,80})$/.test(key)
+  return /^(setting:[A-Za-z][A-Za-z0-9_]{0,63}|day:\d{4}-\d{2}-\d{2}|(?:draft|note|sticker):[a-z0-9-]{1,80})$/.test(key)
+}
+
+async function uploadStickerRecord(owner: string, record: AccountRecord) {
+  if (!record.record_key.startsWith('sticker:') || !record.payload) return encodeRecord(record)
+  const sticker = record.payload as LibrarySticker
+  if (!stickerImagePattern.test(sticker.image)) throw new Error('Ảnh sticker không hợp lệ.')
+  const blob = dataBlob(sticker.image)
+  const hash = await crypto.subtle.digest('SHA-256', await blob.arrayBuffer())
+  const fingerprint = Array.from(new Uint8Array(hash), byte => byte.toString(16).padStart(2, '0')).join('')
+  const path = owner + '/' + sticker.id + '/' + fingerprint
+  const key = owner + ':sticker-cache:' + path
+  if (!(await read(key))) {
+    const { error } = await supabase!.storage.from('journal-stickers').upload(path, blob, { upsert: true })
+    if (error) throw error
+    await write(key, sticker.image)
+  }
+  return { ...record, payload: { ...sticker, image: path } }
+}
+
+async function readStickerRecord(owner: string, record: AccountRecord) {
+  if (!record.record_key.startsWith('sticker:') || !record.payload) return decodeRecord(record)
+  const sticker = record.payload as LibrarySticker
+  const path = sticker.image
+  if (!path.startsWith(owner + '/')) throw new Error('Đường dẫn sticker không hợp lệ.')
+  const key = owner + ':sticker-cache:' + path
+  let image = await read<string>(key)
+  if (!image) {
+    const { data, error } = await supabase!.storage.from('journal-stickers').download(path)
+    if (error) throw error
+    image = await blobData(data)
+    if (!stickerImagePattern.test(image)) throw new Error('Ảnh sticker không hợp lệ.')
+    await write(key, image)
+  }
+  return { ...record, payload: { ...sticker, image } }
 }
 
 export async function syncAccount(owner: string) {
@@ -301,18 +336,18 @@ export async function syncAccount(owner: string) {
         .eq('user_id', owner).eq('record_key', record.record_key).maybeSingle()
       if (remoteBefore.error) throw remoteBefore.error
       const serverCopy = remoteBefore.data as AccountRecord | null
-      const { payload } = await encodeRecord(record)
+      const { payload } = await uploadStickerRecord(owner, record)
       const { data, error } = await client.rpc('merge_account_record', {
         key: record.record_key, value: payload, stamp: record.updated_at,
       }).single()
       if (error) throw error
       const returned = data as AccountRecord
-      const winner = await decodeRecord(returned)
+      const winner = await readStickerRecord(owner, returned)
       const winnerDiffers = compareStamps(winner.updated_at, record.updated_at) !== 0 ||
         !samePayload(payload, returned.payload)
       const serverLost = serverCopy && compareStamps(winner.updated_at, serverCopy.updated_at) > 0 &&
         (!record.baseStamp || compareStamps(serverCopy.updated_at, record.baseStamp) > 0)
-      const prior = serverLost ? await decodeRecord(serverCopy) : null
+      const prior = serverLost ? await readStickerRecord(owner, serverCopy) : null
       const tx = (await db()).transaction('records', 'readwrite')
       const outboxKey = pendingAccountPrefix(owner) + record.record_key
       const pending: PendingAccountRecord | undefined = await tx.store.get(outboxKey)
@@ -337,7 +372,7 @@ export async function syncAccount(owner: string) {
       const { data, error } = await client.from('account_records').select('record_key,payload,updated_at')
         .eq('user_id', owner).order('record_key').range(offset, offset + 99)
       if (error) throw error
-      for (const record of data) if (validRecordKey(record.record_key)) received.push(await decodeRecord(record))
+      for (const record of data) if (validRecordKey(record.record_key)) received.push(await readStickerRecord(owner, record))
       if (data.length < 100) break
     }
     const tx = (await db()).transaction('records', 'readwrite')

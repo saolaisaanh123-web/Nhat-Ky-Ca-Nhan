@@ -1,14 +1,16 @@
+import { StickerBoard } from './StickerBoard'
 import { useEffect, useRef, useState } from 'react'
 import Markdown from 'react-markdown'
 import { ImagePlus, Save, Trash2, X } from 'lucide-react'
-import { displayDate, type Draft, type Entry, type EntryRevision } from './model'
+import { displayDate, type Draft, type Entry, type EntryRevision, type Tracker } from './model'
 import { EntryConflict, entryHistory, imageUrl, readImage, saveDraftData } from './store'
 
 export function ErrorNotice({ children, retry }: { children: string; retry?: () => void }) {
   return <p className="error" role="alert">{children}{retry && <button className="quiet" onClick={retry}>Thử lại</button>}</p>
 }
 
-export default function Editor({ owner, day, existing, initial, onSave, onTrash, onClose, onEnglish }: {
+export default function Editor({ library, owner, day, existing, initial, onSave, onTrash, onClose, onEnglish }: {
+  library: Tracker['stickerLibrary']
   owner: string
   day: string
   existing?: Entry
@@ -92,6 +94,7 @@ export default function Editor({ owner, day, existing, initial, onSave, onTrash,
       <small>Dùng #the để nhóm các bài viết theo chủ đề.</small>
       {draft.image && preview && <img className="entry-image" src={preview} alt="Ảnh đính kèm bài viết" />}
       <div className="actions"><label className="quiet file-button"><ImagePlus size={18} /> Chọn ảnh<input type="file" accept="image/jpeg,image/png,image/webp,image/avif" disabled={busy} onChange={event => { const file = event.target.files?.[0]; if (file) void readImage(file).then(image => { setError(''); update({ image }) }, reason => setError(reason.message)); event.target.value = '' }} /></label>{draft.image && <button type="button" className="quiet" onClick={() => { setPreview(''); update({ image: null }) }}>Gỡ ảnh</button>}</div>
+      {(Object.values(library ?? {}).some(item => item !== null) || !!draft.sticker_placements?.length) && <StickerBoard library={library} placements={draft.sticker_placements ?? []} change={sticker_placements => update({ sticker_placements })} />}
       {error && <ErrorNotice>{error}</ErrorNotice>}
       <p className="status" role="status">{status}</p>
       <div className="actions">
@@ -99,7 +102,7 @@ export default function Editor({ owner, day, existing, initial, onSave, onTrash,
           if (dirty) await saveDraftData(owner, day, originalId, draft)
           onEnglish()
         }, 'Chưa thể lưu bản nháp. Hãy thử lại.')}>Bản tiếng Anh của bài đã lưu</button>}
-        <button className="primary" disabled={busy || !draft.title.trim() && !draft.body.trim() && !draft.image}><Save size={17} /> Lưu bài</button>
+        <button className="primary" disabled={busy || !draft.title.trim() && !draft.body.trim() && !draft.image && !draft.sticker_placements?.length}><Save size={17} /> Lưu bài</button>
         {existing && <button type="button" className="quiet" disabled={busy} onClick={() => { if (window.confirm('Chuyển bài vào thùng rác? Bạn có thể khôi phục trong 30 ngày.')) void perform(onTrash, 'Chưa thể chuyển bài vào thùng rác.') }}><Trash2 size={17} /> Chuyển vào thùng rác</button>}
       </div>
     </form>

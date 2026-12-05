@@ -4,10 +4,11 @@ export type AccountRecord = { record_key: string; payload: unknown; updated_at: 
 const legacy = '1970-01-01T00:00:00.000Z'
 
 export function trackerRecords(value: Tracker, updated_at = legacy) {
-  const { days, notes, ...settings } = value
+  const { days, notes, stickerLibrary, ...settings } = value
   return [
     ...Object.entries(settings).filter(([, payload]) => payload !== undefined)
       .map(([field, payload]) => ({ record_key: 'setting:' + field, payload, updated_at })),
+    ...Object.entries(stickerLibrary ?? {}).map(([id, payload]) => ({ record_key: 'sticker:' + id, payload, updated_at })),
     ...Object.entries(days).map(([date, payload]) => ({ record_key: 'day:' + date, payload, updated_at })),
     ...(notes ?? []).map(payload => ({ record_key: 'note:' + payload.id, payload, updated_at })),
   ]
@@ -35,6 +36,8 @@ export function trackerFromRecords(records: AccountRecord[]): Tracker {
   return {
     ...emptyTracker,
     ...Object.fromEntries(settings),
+    stickerLibrary: Object.fromEntries(records.filter(record => record.record_key.startsWith('sticker:')).map(record =>
+      [record.record_key.slice(8), record.payload as NonNullable<Tracker['stickerLibrary']>[string]])),
     days: Object.fromEntries(days.map(record => [record.record_key.slice(4), record.payload as Tracker['days'][string]])),
     notes: notes.map(record => record.payload as NonNullable<Tracker['notes']>[number])
       .sort((a, b) => b.day.localeCompare(a.day)),
@@ -100,9 +103,15 @@ export function mergeBackupPayload(backup: AccountRecord, current: AccountRecord
   }
   if (backup.record_key.startsWith('day:') || backup.record_key === 'setting:stickers') {
     const original = current.payload as Record<string, unknown>
-    const missing = Object.entries(backup.payload as Record<string, unknown>).filter(([key]) =>
+    const backupFields = backup.payload as Record<string, unknown>
+    const missing = Object.entries(backupFields).filter(([key]) =>
       !Object.hasOwn(original, key) && key !== '__proto__' && key !== 'constructor' && key !== 'prototype')
-    return missing.length ? { ...original, ...Object.fromEntries(missing) } : original
+    const merged = Object.fromEntries(missing)
+    if (Array.isArray(original.expenses) && Array.isArray(backupFields.expenses)) {
+      const expenses = mergeList(backupFields.expenses, original.expenses, item => item.id)
+      if (expenses !== original.expenses) merged.expenses = expenses
+    }
+    return Object.keys(merged).length ? { ...original, ...merged } : original
   }
   return current.payload
 }
