@@ -9,7 +9,11 @@ enabled = true
 enable_signup = false
 
 [auth.email]
-enable_signup = false
+# Keep the email provider available for existing accounts. The global flag blocks signup.
+enable_signup = true
 
 [functions.archive-ai]
+verify_jwt = false
+
+[functions.trash-cleanup]
 verify_jwt = false

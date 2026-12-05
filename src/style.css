@@ -201,3 +201,4 @@ audio { max-width: 100% }
 .form label:has(> input[type="checkbox"]) { display: flex; align-items: center }
 .form label > input[type="checkbox"] { width: 1.1rem; min-height: 1.1rem; flex: none }
 .record-list li { flex-wrap: wrap; overflow-wrap: anywhere }
+.lock-now { display: flex; margin: 0 0 10px auto }

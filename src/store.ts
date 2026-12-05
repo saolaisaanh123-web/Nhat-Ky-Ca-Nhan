@@ -2,7 +2,7 @@ import { stickerImagePattern } from './stickers'
 import { openDB } from 'idb'
 import { createClient } from '@supabase/supabase-js'
 import { blobData, compareStamps, dataBlob, decodeRecord, encodeRecord, mergeBackupPayload, recordChanges, samePayload, trackerFromRecords, trackerRecords, type AccountRecord } from './accountData'
-import type { Draft, Entry, EntryRevision, LibrarySticker, Tracker } from './model'
+import { trashDays, type Draft, type Entry, type EntryRevision, type LibrarySticker, type Tracker } from './model'
 
 function configureSupabase() {
   const url = import.meta.env.VITE_SUPABASE_URL?.trim()
@@ -77,12 +77,20 @@ export async function entriesFor(owner: string): Promise<Entry[]> {
   let entries: Entry[]
   if (!supabase || owner === localOwner) {
     entries = await recordsFor<Entry>(owner + ':entry:')
+    const cutoff = Date.now() - trashDays * 86400000
+    const expired = entries.filter(entry => entry.deleted_at && Date.parse(entry.deleted_at) <= cutoff)
+    for (const entry of expired) await eraseLocalEntry(owner, entry)
+    entries = entries.filter(entry => !expired.includes(entry))
   } else if (navigator.onLine) {
     entries = []
     const pageSize = 500
     for (let offset = 0; ; offset += pageSize) {
-      const { data, error } = await supabase.from('entries').select(entryFields)
+      const { data, error, status } = await supabase.from('entries').select(entryFields)
         .eq('user_id', owner).order('id').range(offset, offset + pageSize - 1)
+      if (error && status === 0) {
+        entries = (await read<Entry[]>(cachedEntries(owner))) ?? []
+        break
+      }
       if (error) throw error
       entries.push(...data)
       if (data.length < pageSize) break
@@ -94,6 +102,30 @@ export async function entriesFor(owner: string): Promise<Entry[]> {
   const merged = new Map(entries.map(entry => [entry.id, entry]))
   for (const { entry } of await recordsFor<PendingEntry>(outboxPrefix(owner))) merged.set(entry.id, entry)
   return [...merged.values()].sort((a, b) => b.updated_at.localeCompare(a.updated_at))
+}
+
+async function eraseLocalEntry(owner: string, entry: Entry) {
+  const tx = (await db()).transaction('records', 'readwrite')
+  for (const key of [owner + ':entry:' + entry.id, outboxPrefix(owner) + entry.id,
+    revisionKey(owner, entry.id), draftKey(owner, entry.day, entry.id),
+    owner + ':account:draft:' + entry.id, owner + ':account-outbox:draft:' + entry.id]) {
+    await tx.store.delete(key)
+  }
+  const cached: Entry[] | undefined = await tx.store.get(cachedEntries(owner))
+  if (cached) await tx.store.put(cached.filter(item => item.id !== entry.id), cachedEntries(owner))
+  await tx.done
+}
+
+export async function purgeEntry(owner: string, entry: Entry) {
+  if (!entry.deleted_at) throw new Error('Chỉ có thể xóa vĩnh viễn bài trong thùng rác.')
+  if (supabase && owner !== localOwner) {
+    if (!navigator.onLine) throw new Error('Cần kết nối mạng để xóa vĩnh viễn bài trên tài khoản.')
+    await syncEntries(owner)
+    const { data, error } = await supabase.rpc('purge_trashed_entry', { target: entry.id, expected: entry.updated_at })
+    if (error) throw new Error('Chưa thể xóa vĩnh viễn. Hãy thử lại.')
+    if (!data) throw new Error('Bài đã thay đổi trên thiết bị khác. Tải lại trước khi xóa.')
+  }
+  await eraseLocalEntry(owner, entry)
 }
 
 async function queueEntry(owner: string, entry: Entry, previous?: Entry) {
@@ -116,6 +148,12 @@ export async function syncEntries(owner: string) {
       const { entry, baseVersion } = pending
       const { data: current, error } = await client.from('entries').select(entryFields).eq('user_id', owner).eq('id', entry.id).maybeSingle()
       if (error) throw error
+      if (!current) {
+        const { data: purged, error: lookup } = await client.from('purged_entries')
+          .select('entry_id').eq('user_id', owner).eq('entry_id', entry.id).maybeSingle()
+        if (lookup) throw lookup
+        if (purged) { await eraseLocalEntry(owner, entry); continue }
+      }
       const matches = current?.updated_at && Date.parse(current.updated_at) === Date.parse(entry.updated_at)
       if (!matches) {
         const expected = baseVersion === null ? !current : !!current && Date.parse(current.updated_at) === Date.parse(baseVersion)
@@ -159,7 +197,12 @@ export async function saveEntry(owner: string, entry: Entry, previous?: Entry) {
     return entry
   }
   if (!navigator.onLine || await read(outboxPrefix(owner) + entry.id)) return queueEntry(owner, entry, previous)
-  const result = await pushEntry(owner, entry, previous)
+  let result: Entry
+  try { result = await pushEntry(owner, entry, previous) }
+  catch (reason) {
+    if (reason instanceof EntryNetworkError || !navigator.onLine) return queueEntry(owner, entry, previous)
+    throw reason
+  }
   const database = await db()
   const transaction = database.transaction('records', 'readwrite')
   const cached: Entry[] = (await transaction.store.get(cachedEntries(owner))) ?? []
@@ -174,13 +217,18 @@ export class EntryConflict extends Error {
   }
 }
 
+class EntryNetworkError extends Error {}
+
 async function pushEntry(owner: string, entry: Entry, previous?: Entry) {
   const client = supabase!
   const uploaded = entry.image?.startsWith('data:') ? owner + '/' + entry.id + '/' + crypto.randomUUID() : null
   if (uploaded && entry.image) {
     const blob = dataBlob(entry.image)
     const { error } = await client.storage.from('entry-images').upload(uploaded, blob)
-    if (error) throw error
+    if (error) {
+      if (error.name === 'StorageUnknownError' && 'originalError' in error && error.originalError instanceof TypeError) throw new EntryNetworkError()
+      throw error
+    }
   }
   const result = { ...entry, image: uploaded ?? entry.image }
   const row = { ...result, user_id: owner }
@@ -189,6 +237,7 @@ async function pushEntry(owner: string, entry: Entry, previous?: Entry) {
     : await client.from('entries').insert(row)
   if (response.error || (previous && !response.data)) {
     if (uploaded && response.status > 0) await client.storage.from('entry-images').remove([uploaded])
+    if (response.status === 0) throw new EntryNetworkError()
     if (!response.error || response.error.code === '23505') throw new EntryConflict()
     throw response.error
   }
