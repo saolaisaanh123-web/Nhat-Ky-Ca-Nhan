@@ -24,6 +24,7 @@ export default defineConfig({
     },
     workbox: {
       globPatterns: ['**/*.{js,css,html,woff,woff2,webp,png}'],
+      globIgnores: ['**/heic-to-*.js'],
       navigateFallback: 'index.html',
       cleanupOutdatedCaches: true,
     },

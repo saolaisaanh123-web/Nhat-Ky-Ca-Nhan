@@ -19,7 +19,7 @@ test('lưu nháp, đính ảnh, sửa, xóa, khôi phục', async ({ page }) => 
   await page.locator('input[type=file]').setInputFiles({
     name: 'pixel.png',
     mimeType: 'image/png',
-    buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aN1sAAAAASUVORK5CYII=', 'base64'),
+    buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/iZk9HQAAAABJRU5ErkJggg==', 'base64'),
   })
   await expect(page.getByRole('img', { name: 'Ảnh đính kèm bài viết' })).toBeVisible()
   await page.getByRole('button', { name: 'Lưu bài' }).click()
@@ -42,7 +42,7 @@ test('lưu nháp, đính ảnh, sửa, xóa, khôi phục', async ({ page }) => 
 
 test('chỉ số và thói quen phản ánh thao tác thật và không tràn màn hình', async ({ page }) => {
   await page.getByRole('button', { name: 'Rất vui' }).click()
-  await page.getByRole('button', { name: 'Thêm một ly nước' }).click()
+  await page.getByRole('button', { name: '+5', exact: true }).click()
   await page.getByRole('button', { name: 'Thêm thói quen' }).click()
   await page.getByLabel('Tên thói quen').fill('Đọc sách')
   await page.getByRole('button', { name: 'Thêm', exact: true }).click()
@@ -54,42 +54,58 @@ test('chỉ số và thói quen phản ánh thao tác thật và không tràn m�
   await page.reload()
   await expect(page.getByRole('button', { name: 'Rất vui' })).toHaveAttribute('aria-pressed', 'true')
   await expect(page.getByText('1/1 hoàn thành')).toBeVisible()
-  await expect(page.getByText('1 / 8 ly')).toBeVisible()
+  await expect(page.getByText('5 cái', { exact: true })).toBeVisible()
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
 })
 
-test('lưu và gỡ sticker trang chủ', async ({ page }) => {
+test('lưu sticker, chỉnh vị trí và giữ sticker trong bài sau khi xóa thư viện', async ({ page }) => {
   await page.getByRole('button', { name: 'Cá nhân', exact: true }).click()
-  await page.getByLabel('Chọn ảnh sticker nhật ký').setInputFiles({
+  await page.getByLabel('Chọn ảnh sticker', { exact: true }).setInputFiles({
     name: 'sticker.png',
     mimeType: 'image/png',
-    buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aN1sAAAAASUVORK5CYII=', 'base64'),
+    buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/iZk9HQAAAABJRU5ErkJggg==', 'base64'),
   })
-  await expect(page.getByRole('button', { name: 'Gỡ ảnh nhật ký' })).toBeEnabled()
+  await expect(page.getByRole('img', { name: 'Xem trước sticker' })).toBeVisible()
+  await page.getByLabel('Tên sticker (tùy chọn)').fill('Hoa nhỏ')
+  await page.getByRole('button', { name: 'Lưu sticker' }).click()
+  await page.getByRole('combobox', { name: 'Nhật ký', exact: true }).selectOption({ label: 'Hoa nhỏ' })
   await page.reload()
-  const sticker = page.locator('.journal-sticker img')
-  await expect(sticker).toBeVisible()
-  const heading = await page.getByRole('heading', { name: 'Nhật ký hôm nay' }).boundingBox()
-  const photo = await sticker.boundingBox()
-  expect(heading!.x).toBeGreaterThan(photo!.x + photo!.width)
+  await expect(page.locator('.journal-sticker img')).toBeVisible()
+  await page.getByRole('button', { name: 'Thêm bài', exact: true }).click()
+  await page.getByLabel('Tiêu đề').fill('Bài có sticker')
+  await page.getByLabel('Dán sticker').selectOption({ label: 'Hoa nhỏ' })
+  const piece = page.getByRole('button', { name: 'Sticker 1' })
+  await piece.press('ArrowRight')
+  await expect(piece).toHaveCSS('left', /px$/)
+  await page.getByLabel('Cỡ sticker').fill('40')
+  await page.getByRole('button', { name: 'Lưu bài', exact: true }).click()
   await page.getByRole('button', { name: 'Cá nhân', exact: true }).click()
-  await page.getByRole('button', { name: 'Gỡ ảnh nhật ký' }).click()
-  await expect(page.getByLabel('Chọn ảnh sticker nhật ký')).toBeEnabled()
-  await page.reload()
-  await expect(page.locator('.journal-sticker')).toContainText('🦋')
+  page.once('dialog', dialog => dialog.accept())
+  await page.getByRole('button', { name: 'Xóa sticker' }).click()
+  await expect(page.getByRole('button', { name: 'Xóa sticker' })).toHaveCount(0)
+  await page.getByRole('button', { name: 'Trang chủ' }).click()
+  await page.getByRole('button', { name: 'Mở bài' }).click()
+  await expect(piece.locator('img')).toBeVisible()
+  expect(await piece.evaluate(element => element.style.left)).toBe('52%')
+  expect(await piece.evaluate(element => element.style.width)).toBe('40%')
 })
 
-test('hiện sticker mặc định và lưu lựa chọn từ bộ ảnh', async ({ page }) => {
-  await expect(page.locator('.habit-sticker img')).toHaveAttribute('src', /headphones/)
-  await expect(page.locator('.journal-right-sticker img')).toBeVisible()
-  await page.getByRole('button', { name: 'Cá nhân', exact: true }).click()
-  const picker = page.getByLabel('Ảnh có sẵn cho thói quen')
-  await picker.selectOption('white-tee')
-  await expect(picker).toBeEnabled()
-  await page.getByRole('button', { name: 'Trang chủ' }).click()
-  await expect(page.locator('.habit-sticker img')).toHaveAttribute('src', /white-tee/)
-  await page.reload()
-  await expect(page.locator('.habit-sticker img')).toHaveAttribute('src', /white-tee/)
+test('ghi chi tiêu theo ngày, sửa và hoàn tác set chống đẩy', async ({ page }) => {
+  await page.getByRole('button', { name: /Số tiền đã chi hôm nay/ }).click()
+  await page.getByLabel('Số tiền (VND)').fill('45000')
+  await page.getByLabel('Ghi chú', { exact: true }).fill('Cà phê')
+  await page.getByRole('button', { name: 'Thêm khoản chi' }).click()
+  await expect(page.getByText('45.000 ₫ · Cà phê')).toBeVisible()
+  await page.getByRole('button', { name: '+10', exact: true }).click()
+  await page.getByLabel('Set 1', { exact: true }).fill('12')
+  await page.getByRole('button', { name: 'Sửa set' }).click()
+  await expect(page.getByText('12 cái', { exact: true }).first()).toBeVisible()
+  await page.getByRole('button', { name: 'Hoàn tác set cuối' }).click()
+  await expect(page.getByLabel('Set 1', { exact: true })).toHaveCount(0)
+  await page.getByLabel('Ngày theo dõi').fill('2020-01-01')
+  await expect(page.getByText('45.000 ₫ · Cà phê')).toHaveCount(0)
+  await page.getByRole('button', { name: 'Quay lại', exact: true }).click()
+  await expect(page.getByRole('button', { name: /Số tiền đã chi hôm nay/ })).toContainText('45.000 ₫')
 })
 
 test('ghi nhanh, định dạng, lịch và ô cảm xúc liên kết với bài', async ({ page }) => {
@@ -198,14 +214,15 @@ test('sao lưu ZIP và nhập lại hai lần không nhân bản bài', async ({
   const image = {
     name: 'pixel.png',
     mimeType: 'image/png',
-    buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aN1sAAAAASUVORK5CYII=', 'base64'),
+    buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/iZk9HQAAAABJRU5ErkJggg==', 'base64'),
   }
   await page.locator('input[type=file]').setInputFiles(image)
   await expect(page.getByRole('img', { name: 'Ảnh đính kèm bài viết' })).toBeVisible()
   await page.getByRole('button', { name: 'Lưu bài', exact: true }).click()
   await page.getByRole('button', { name: 'Cá nhân', exact: true }).click()
-  await page.getByLabel('Chọn ảnh sticker nhật ký').setInputFiles(image)
-  await expect(page.getByRole('button', { name: 'Gỡ ảnh nhật ký' })).toBeEnabled()
+  await page.getByLabel('Chọn ảnh sticker', { exact: true }).setInputFiles(image)
+  await page.getByRole('button', { name: 'Lưu sticker' }).click()
+  await expect(page.getByRole('button', { name: 'Xóa sticker' })).toBeEnabled()
   const download = page.waitForEvent('download')
   await page.getByRole('button', { name: 'Sao lưu ngay' }).click()
   const file = await (await download).path()

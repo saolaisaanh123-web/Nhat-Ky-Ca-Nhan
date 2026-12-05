@@ -1,9 +1,10 @@
+import { TrackingPage } from './TrackingPage'
 import { useEffect, useRef, useState } from 'react'
 import { CalendarDays, ChartNoAxesColumn, House, Plus, UserRound } from 'lucide-react'
 import Home from './Home'
 import { QuickCapture } from './QuickCapture'
 import Editor, { ErrorNotice } from './Editor'
-import { Archive, Insights, Metrics, Profile } from './Pages'
+import { Archive, Insights, Profile } from './Pages'
 import { dateKey, emptyDraft, emptyTracker, visibleEntries, type Day, type Draft, type Entry, type Tracker } from './model'
 import { clearOwner, entriesFor, hasPendingEntries, importAccountBackup, loadDraft, loadTracker, localOwner, saveEntry, supabase, supabaseConfigError, syncAccount, syncEntries, pendingAccountData, saveDraftData, saveTrackerData } from './store'
 
@@ -136,7 +137,7 @@ function Workspace({ owner, exit }: { owner: string; exit: () => void }) {
   async function finishEditor(draft?: Draft) {
     if (!editing) return
     if (draft) {
-      await persist({ title: draft.title, body: draft.body, image: draft.image, id: editing.id, day: editing.day, deleted_at: null, updated_at: new Date().toISOString() }, editing.entry)
+      await persist({ title: draft.title, body: draft.body, image: draft.image, sticker_placements: draft.sticker_placements, id: editing.id, day: editing.day, deleted_at: null, updated_at: new Date().toISOString() }, editing.entry)
     } else if (editing.entry) {
       await persist({ ...editing.entry, deleted_at: new Date().toISOString(), updated_at: new Date().toISOString() }, editing.entry)
     }
@@ -160,9 +161,9 @@ function Workspace({ owner, exit }: { owner: string; exit: () => void }) {
       setPendingTrackerWrites(count => count - 1)
     }
   }
-  function updateDay(patch: Partial<Day>) {
+  function updateDay(patch: Partial<Day>, date = today) {
     const current = trackerRef.current
-    return saveTracker({ ...current, days: { ...current.days, [today]: { ...current.days[today], ...patch } } })
+    return saveTracker({ ...current, days: { ...current.days, [date]: { ...current.days[date], ...patch } } })
   }
   function navigate(next: Tab) { setEnglishEntry(''); setTab(next); setMetric(false); setQuick(false); window.scrollTo(0, 0) }
   async function signOut(choice?: 'sync' | 'keep') {
@@ -197,7 +198,7 @@ function Workspace({ owner, exit }: { owner: string; exit: () => void }) {
     {syncConflict && <p className="offline" role="status">Có bài thay đổi trên thiết bị khác. Bản trên máy chủ được giữ lại. Bài sửa ngoại tuyến được lưu riêng để bạn đối chiếu.</p>}
     {error && <ErrorNotice retry={() => { setError(''); setLoading(true); setReload(count => count + 1) }}>{error}</ErrorNotice>}
     {loading || opening ? <main id="content" className="subpage" aria-busy="true"><p role="status">Đang tải…</p><div className="skeleton" /><div className="skeleton" /></main> : editing ?
-      <Editor owner={owner} day={editing.day} existing={editing.entry} initial={editing.initial} onSave={finishEditor} onTrash={() => finishEditor()} onClose={() => setEditing(undefined)} onEnglish={() => {
+      <Editor library={tracker.stickerLibrary} owner={owner} day={editing.day} existing={editing.entry} initial={editing.initial} onSave={finishEditor} onTrash={() => finishEditor()} onClose={() => setEditing(undefined)} onEnglish={() => {
         navigate('profile')
         setEnglishEntry(editing.id)
         setEditing(undefined)
@@ -206,7 +207,7 @@ function Workspace({ owner, exit }: { owner: string; exit: () => void }) {
         {quick ? <main id="content" className="subpage">
           <div className="actions"><button className="primary" onClick={() => void open()}>Viết nhật ký</button><button className="quiet" onClick={() => setQuick(false)}>Đóng</button></div>
           <QuickCapture day={today} notes={tracker.notes ?? []} save={notes => saveTracker({ ...trackerRef.current, notes })} openEntry={body => { void open(undefined, today, body) }} />
-        </main> : metric ? <Metrics day={tracker.days[today] ?? {}} save={updateDay} close={() => setMetric(false)} /> :
+        </main> : metric ? <TrackingPage tracker={tracker} today={today} save={(date, patch) => updateDay(patch, date)} close={() => setMetric(false)} /> :
           tab === 'home' ? <Home saving={pendingTrackerWrites > 0} today={today} tracker={tracker} saveDay={updateDay} update={patch => { void updateDay(patch).catch(() => setError('Chưa thể lưu thông tin theo dõi.')) }} entries={active} edit={entry => { void open(entry) }} profile={() => navigate('profile')} metrics={() => setMetric(true)} /> :
           tab === 'calendar' ? <Archive entries={entries} today={today} tracker={tracker} initialDate={calendarDate} edit={(entry, day) => { void open(entry, day) }} restore={entry => persist({ ...entry, deleted_at: null, updated_at: new Date().toISOString() }, entry)} /> :
           tab === 'insights' ? <Insights entries={active} tracker={tracker} today={today} open={entry => { void open(entry) }} choose={day => { setCalendarDate(day); navigate('calendar') }} /> :

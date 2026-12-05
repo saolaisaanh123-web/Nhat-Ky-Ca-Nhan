@@ -1,4 +1,9 @@
+export type StickerPlacement = { id: string; image: string; x: number; y: number; size: number }
+export type LibrarySticker = { id: string; name: string; image: string }
+export type Expense = { id: string; amount: number; note: string; category: string }
+export type Habit = { id: string; label: string; icon?: string; created?: string; archived?: string; weekdays?: number[]; priorSchedules?: { until: string; weekdays?: number[] }[] }
 export type Entry = {
+  sticker_placements?: StickerPlacement[]
   id: string
   day: string
   title: string
@@ -8,8 +13,8 @@ export type Entry = {
   deleted_at: string | null
 }
 export type EntryRevision = Pick<Entry, 'title' | 'body' | 'updated_at'>
-export type Draft = Pick<Entry, 'title' | 'body' | 'image'>
-export type Day = { mood?: number; water?: number; sleep?: number; steps?: number; done?: string[]; intention?: string; reflection?: string; moodNote?: string; energy?: number }
+export type Draft = Pick<Entry, 'title' | 'body' | 'image' | 'sticker_placements'>
+export type Day = { expenses?: Expense[]; pushupSets?: number[]; mood?: number; water?: number; sleep?: number; steps?: number; done?: string[]; intention?: string; reflection?: string; moodNote?: string; energy?: number }
 export const stickerSlots = [
   { id: 'greeting', label: 'Lời chào' },
   { id: 'habits', label: 'Thói quen' },
@@ -43,7 +48,9 @@ export type Tracker = {
   memories?: Memory[]
   notes?: JournalNote[]
   days: Record<string, Day>
-  habits: { id: string; label: string; weekdays?: number[] }[]
+  habits: Habit[]
+  stickerLibrary?: Record<string, LibrarySticker | null>
+  pushupGoal?: number
   goal: number
   sleepGoal?: number
   stepGoal?: number

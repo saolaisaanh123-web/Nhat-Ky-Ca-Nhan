@@ -1,9 +1,8 @@
 import { useEffect, useState } from 'react'
 import { CalendarDays, ChartNoAxesColumn, ImagePlus, Plus, Trash2 } from 'lucide-react'
-import { dateKey, displayDate, entryTags, moods, normalize, stickerSlots, visibleEntries, type Day, type Entry, type Tracker } from './model'
+import { dateKey, displayDate, entryTags, moods, normalize, visibleEntries, type Day, type Entry, type Tracker } from './model'
 import { ErrorNotice } from './Editor'
-import { Sticker } from './Home'
-import { resolveSticker, stickerPack } from './stickers'
+import { StickerLibrary } from './StickerLibrary'
 import { JournalAssistant } from './JournalAssistant'
 import { Habits } from './Habits'
 import { English } from './English'
@@ -85,7 +84,6 @@ export function Profile({ owner, allEntries, restoreAccount, tracker, save, sign
   useEffect(() => {
     if (englishEntry) document.getElementById('english-journal')?.scrollIntoView()
   }, [englishEntry])
-  const [goal, setGoal] = useState(String(tracker.goal))
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   async function perform(action: () => Promise<void>) {
@@ -103,61 +101,18 @@ export function Profile({ owner, allEntries, restoreAccount, tracker, save, sign
         event.preventDefault()
         const fields = new FormData(event.currentTarget)
         const sleepGoal = Number(fields.get('sleepGoal')) || undefined
-        const stepGoal = Number(fields.get('stepGoal')) || undefined
-        void perform(() => save({ ...tracker, goal: Number(goal), sleepGoal, stepGoal }))
-      }}><label>Mục tiêu nước (ly/ngày)<input value={goal} onChange={event => setGoal(event.target.value)} required type="number" min="1" max="30" /></label>
+        const pushupGoal = Number(fields.get('pushupGoal')) || undefined
+        void perform(() => save({ ...tracker, pushupGoal, sleepGoal }))
+      }}><label>Mục tiêu chống đẩy (cái/ngày)<input name="pushupGoal" defaultValue={tracker.pushupGoal} type="number" min="1" max="10000" /></label>
       <label>Mục tiêu ngủ (giờ)<input name="sleepGoal" type="number" min="1" max="24" step="0.5" defaultValue={tracker.sleepGoal} /></label>
-      <label>Mục tiêu bước chân<input name="stepGoal" type="number" min="1" max="100000" defaultValue={tracker.stepGoal} /></label>
       <button className="primary" disabled={busy}>Lưu mục tiêu</button></form>
     </section>
-    <section className="paper form"><h2>Sticker trang chủ</h2>
-      <p>Chọn ảnh ở từng vị trí.</p>
-      <ul className="record-list sticker-settings">{stickerSlots.map(({ id, label }) => {
-        const choice = tracker.stickers?.[id]
-        const image = resolveSticker(id, choice)
-        return <li key={id}>
-          <Sticker image={image} portrait fallback={id === 'habits' ? '🌼' : '🦋'} />
-          <div className="actions">
-            <label className="quiet file-button">Chọn ảnh sticker {label.toLowerCase()}<input type="file" accept="image/jpeg,image/png,image/webp,image/avif" disabled={busy} onChange={event => {
-              const file = event.target.files?.[0]
-              if (file) void perform(async () => save({ ...tracker, stickers: { ...tracker.stickers, [id]: await readImage(file) } }))
-              event.target.value = ''
-            }} /></label>
-            <label>Ảnh có sẵn cho {label.toLowerCase()}
-              <select disabled={busy} value={choice === undefined ? 'default' : choice && !choice.startsWith('data:') ? choice : choice ? 'custom' : 'none'} onChange={event => {
-                const selected = event.target.value
-                void perform(() => save({ ...tracker, stickers: { ...tracker.stickers, [id]: selected === 'default' ? undefined : selected === 'none' ? '' : selected } }))
-              }}>
-                <option value="default">Ảnh mặc định</option>
-                <option value="none">Ẩn ảnh</option>
-                {choice?.startsWith('data:') && <option value="custom" disabled>Ảnh đã tải lên</option>}
-                {stickerPack.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}
-              </select>
-            </label>
-            {choice && <button className="quiet" disabled={busy} onClick={() => void perform(() => save({ ...tracker, stickers: { ...tracker.stickers, [id]: '' } }))}>Gỡ ảnh {label.toLowerCase()}</button>}
-          </div>
-        </li>
-      })}</ul>
-    </section>
-    <Habits habits={tracker.habits} save={habits => save({ ...tracker, habits })} />
+    <StickerLibrary tracker={tracker} save={save} />
+    <Habits today={today} habits={tracker.habits} save={habits => save({ ...tracker, habits })} />
     <Memories today={today} entries={entries} records={tracker.memories ?? []} save={memories => save({ ...tracker, memories })} open={open} />
     <English initialEntry={englishEntry} entries={entries} data={tracker.english} save={english => save({ ...tracker, english })} />
     <Backup owner={owner} entries={entries} allEntries={allEntries} restore={importEntry} restoreAccount={restoreAccount} />
     <section className="paper form"><h2>Dữ liệu cá nhân</h2><p>{local ? 'Bạn đang dùng chế độ trên thiết bị. Nhật ký chỉ có trong trình duyệt này.' : 'Nhật ký đã lưu thuộc tài khoản Supabase của bạn.'}</p>
-      <div className="actions"><button className="quiet" disabled={busy} onClick={() => { if (confirm('Xóa vĩnh viễn dữ liệu trên thiết bị này?')) void perform(async () => { await clear(); setGoal('8') }) }}>Xóa dữ liệu trên thiết bị</button><button className="quiet" disabled={busy} onClick={() => void perform(signOut)}>{local ? 'Thoát chế độ thiết bị' : 'Đăng xuất'}</button></div>
+      <div className="actions"><button className="quiet" disabled={busy} onClick={() => { if (confirm('Xóa vĩnh viễn dữ liệu trên thiết bị này?')) void perform(clear) }}>Xóa dữ liệu trên thiết bị</button><button className="quiet" disabled={busy} onClick={() => void perform(signOut)}>{local ? 'Thoát chế độ thiết bị' : 'Đăng xuất'}</button></div>
     </section></main>
-}
-
-export function Metrics({ day, save, close }: { day: Day; save: (patch: Partial<Day>) => Promise<void>; close: () => void }) {
-  const [sleep, setSleep] = useState(day.sleep?.toString() ?? '')
-  const [steps, setSteps] = useState(day.steps?.toString() ?? '')
-  const [error, setError] = useState(false)
-  const [busy, setBusy] = useState(false)
-  return <main id="content" className="subpage"><div className="page-head"><h1>Chỉ số hôm nay</h1></div>
-    <form className="paper form" onSubmit={async event => { event.preventDefault(); setBusy(true); try { await save({ sleep: sleep === '' ? undefined : Number(sleep), steps: steps === '' ? undefined : Number(steps) }); close() } catch { setError(true) } finally { setBusy(false) } }}>
-      <label>Giấc ngủ (giờ)<input type="number" min="0" max="24" step="0.1" value={sleep} onChange={event => setSleep(event.target.value)} /></label>
-      <label>Bước chân<input type="number" min="0" step="1" value={steps} onChange={event => setSteps(event.target.value)} /></label>
-      {error && <ErrorNotice>Không lưu được chỉ số. Hãy thử lại.</ErrorNotice>}
-      <div className="actions"><button className="primary" disabled={busy}>Lưu chỉ số</button><button className="quiet" type="button" disabled={busy} onClick={close}>Quay lại</button></div>
-    </form></main>
 }
