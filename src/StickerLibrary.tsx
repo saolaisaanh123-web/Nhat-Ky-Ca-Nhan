@@ -29,7 +29,7 @@ export function StickerLibrary({ tracker, save }: { tracker: Tracker; save: (val
         setName('')
       })
     }}>
-      <label>Chọn ảnh sticker<input type="file" disabled={busy} accept="image/png,image/jpeg,image/webp,image/gif,image/heic,image/heif,.heic,.heif" onChange={event => {
+      <label className="quiet file-button">Chọn ảnh sticker<input type="file" disabled={busy} accept="image/png,image/jpeg,image/webp,image/gif,image/heic,image/heif,.heic,.heif" onChange={event => {
         const file = event.target.files?.[0]
         event.target.value = ''
         if (file) void run(async () => { setImage(''); setImage(await prepareSticker(file)) })

@@ -245,7 +245,7 @@ test('sao lưu ZIP và nhập lại hai lần không nhân bản bài', async ({
     fresh.once('dialog', dialog => dialog.accept())
     await fresh.getByLabel('Nhập bản sao ZIP').setInputFiles(file!)
     await expect(fresh.getByText('Đã nhập 1 bài từ ZIP')).toBeVisible()
-    await expect(fresh.getByRole('button', { name: 'Gỡ ảnh nhật ký' })).toBeVisible()
+    await expect(fresh.getByRole('button', { name: 'Xóa sticker' })).toBeVisible()
     await fresh.getByRole('button', { name: 'Lịch', exact: true }).click()
     await fresh.getByRole('button', { name: 'Mở bài' }).click()
     await expect(fresh.getByRole('img', { name: 'Ảnh đính kèm bài viết' })).toBeVisible()
