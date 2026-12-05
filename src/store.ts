@@ -1,8 +1,7 @@
 import { openDB } from 'idb'
 import { createClient } from '@supabase/supabase-js'
-import { compareStamps, dataBlob, decodeRecord, encodeRecord, recordChanges, trackerFromRecords, trackerRecords, type AccountRecord } from './accountData'
+import { compareStamps, dataBlob, decodeRecord, encodeRecord, mergeBackupPayload, recordChanges, trackerFromRecords, trackerRecords, type AccountRecord } from './accountData'
 import type { Draft, Entry, EntryRevision, Tracker } from './model'
-import { emptyTracker } from './model'
 
 function configureSupabase() {
   const url = import.meta.env.VITE_SUPABASE_URL?.trim()
@@ -391,10 +390,10 @@ export async function importAccountBackup(owner: string, records: AccountRecord[
   const tx = (await db()).transaction('records', 'readwrite')
   const cloud = supabase && owner !== localOwner
   const prefix = accountPrefix(owner)
+  const trackerBefore: Tracker | undefined = await tx.store.get(owner + ':tracker')
   const known: AccountRecord[] = cloud
     ? await tx.store.getAll(IDBKeyRange.bound(prefix, prefix + '\uffff'))
-    : trackerRecords((await tx.store.get(owner + ':tracker')) ?? emptyTracker)
-      .filter(record => record.payload !== '' && (!Array.isArray(record.payload) || record.payload.length))
+    : trackerBefore ? trackerRecords(trackerBefore) : []
   const merged = new Map(known.map(record => [record.record_key, record]))
   for (const record of records) {
     if (record.record_key.startsWith('revisions:') || record.record_key.startsWith('sync-conflict:')) {
@@ -402,16 +401,25 @@ export async function importAccountBackup(owner: string, records: AccountRecord[
       if (!(await tx.store.get(key))) await tx.store.put(record.payload, key)
       continue
     }
-    if (!validRecordKey(record.record_key) || merged.has(record.record_key)) continue
+    if (!validRecordKey(record.record_key)) continue
+    let restored = record
+    const current = merged.get(record.record_key)
+    if (current) {
+      const payload = mergeBackupPayload(record, current)
+      if (payload === current.payload) continue
+      restored = { ...record, payload, updated_at: new Date(Math.max(Date.now(), Date.parse(current.updated_at) + 1)).toISOString() }
+    }
     if (record.record_key.startsWith('draft:')) {
       const key = owner + ':' + record.record_key
       if (await tx.store.get(key)) continue
       if (record.payload !== null) await tx.store.put(record.payload, key)
     }
-    merged.set(record.record_key, record)
+    merged.set(record.record_key, restored)
     if (cloud) {
-      await tx.store.put(record, prefix + record.record_key)
-      await tx.store.put(record, pendingAccountPrefix(owner) + record.record_key)
+      await tx.store.put(restored, prefix + record.record_key)
+      const pendingKey = pendingAccountPrefix(owner) + record.record_key
+      const pending: PendingAccountRecord | undefined = await tx.store.get(pendingKey)
+      await tx.store.put({ ...restored, baseStamp: pending ? pending.baseStamp : current?.updated_at ?? null }, pendingKey)
     }
   }
   const tracker = trackerFromRecords([...merged.values()])

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { compareStamps, recordChanges, trackerFromRecords, trackerRecords } from './accountData'
+import { compareStamps, mergeBackupPayload, recordChanges, trackerFromRecords, trackerRecords } from './accountData'
 import { createArchive, openArchive } from './archiveZip'
 import { emptyTracker } from './model'
 
@@ -18,6 +18,14 @@ describe('dữ liệu theo tài khoản', () => {
     const previous = { ...emptyTracker, stepGoal: 8000 }
     expect(recordChanges(previous, emptyTracker, stamp)[0].payload).toBeNull()
     expect(compareStamps(stamp, '2026-12-05T17:00:00+07:00')).toBe(0)
+  })
+
+  it('khôi phục thói quen còn thiếu và giữ tên hiện tại', () => {
+    const record_key = 'setting:habits'
+    const updated_at = stamp
+    const current = { record_key, updated_at, payload: [{ id: '1', label: 'Tên mới' }] }
+    const backup = { record_key, updated_at, payload: [{ id: '1', label: 'Tên cũ' }, { id: '2', label: 'Đọc sách' }] }
+    expect(mergeBackupPayload(backup, current)).toEqual([{ id: '1', label: 'Tên mới' }, { id: '2', label: 'Đọc sách' }])
   })
 
   it('đọc lại bản ZIP có cùng ID và giữ các ngày cũ', async () => {

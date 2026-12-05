@@ -74,3 +74,35 @@ export async function decodeRecord(record: AccountRecord): Promise<AccountRecord
   if (typeof note.audio !== 'string' || !/^data:audio\/[\w.+-]+(?:;codecs=[\w.,+-]+)?;base64,/i.test(note.audio)) return record
   return { ...record, payload: { ...note, audio: dataBlob(note.audio) } }
 }
+
+function mergeList<T>(incoming: T[], existing: T[], key: (item: T) => string) {
+  const present = new Set(existing.map(key))
+  const missing = incoming.filter(item => !present.has(key(item)))
+  return missing.length ? [...existing, ...missing] : existing
+}
+
+export function mergeBackupPayload(backup: AccountRecord, current: AccountRecord) {
+  if (backup.payload === null || current.payload === null) return current.payload
+  if (backup.record_key === 'setting:habits') {
+    return mergeList(backup.payload as Tracker['habits'], current.payload as Tracker['habits'], item => item.id)
+  }
+  if (backup.record_key === 'setting:memories') {
+    type Memories = NonNullable<Tracker['memories']>
+    return mergeList(backup.payload as Memories, current.payload as Memories, item => item.id)
+  }
+  if (backup.record_key === 'setting:english') {
+    type English = NonNullable<Tracker['english']>
+    const older = backup.payload as English
+    const latest = current.payload as English
+    const words = mergeList(older.words, latest.words, item => item.id)
+    const translations = mergeList(older.translations, latest.translations, item => JSON.stringify([item.id, item.level, item.version]))
+    return words !== latest.words || translations !== latest.translations ? { ...latest, words, translations } : latest
+  }
+  if (backup.record_key.startsWith('day:') || backup.record_key === 'setting:stickers') {
+    const original = current.payload as Record<string, unknown>
+    const missing = Object.entries(backup.payload as Record<string, unknown>).filter(([key]) =>
+      !Object.hasOwn(original, key) && key !== '__proto__' && key !== 'constructor' && key !== 'prototype')
+    return missing.length ? { ...original, ...Object.fromEntries(missing) } : original
+  }
+  return current.payload
+}
