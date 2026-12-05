@@ -10,3 +10,6 @@ enable_signup = false
 
 [auth.email]
 enable_signup = false
+
+[functions.archive-ai]
+verify_jwt = false

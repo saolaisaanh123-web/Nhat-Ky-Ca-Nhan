@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
 import { CalendarDays, ChartNoAxesColumn, House, Plus, UserRound } from 'lucide-react'
 import Home from './Home'
+import { QuickCapture } from './QuickCapture'
 import Editor, { ErrorNotice } from './Editor'
 import { Archive, Insights, Metrics, Profile } from './Pages'
 import { dateKey, emptyDraft, emptyTracker, visibleEntries, type Day, type Draft, type Entry, type Tracker } from './model'
-import { clearOwner, discard, draftKey, entriesFor, loadDraft, loadTracker, localOwner, saveEntry, supabase, supabaseConfigError, write } from './store'
+import { clearOwner, discard, draftKey, entriesFor, hasPendingEntries, loadDraft, loadTracker, localOwner, saveEntry, supabase, supabaseConfigError, syncEntries, write } from './store'
 
 const nav = [
   { id: 'home', label: 'Trang chủ', icon: House },
@@ -53,6 +54,10 @@ function Workspace({ owner, exit }: { owner: string; exit: () => void }) {
   const [error, setError] = useState('')
   const [offline, setOffline] = useState(!navigator.onLine)
   const [today, setToday] = useState(dateKey)
+  const [syncConflict, setSyncConflict] = useState(false)
+  const [calendarDate, setCalendarDate] = useState('')
+  const [englishEntry, setEnglishEntry] = useState('')
+  const [quick, setQuick] = useState(false)
   useEffect(() => {
     const update = () => { setOffline(!navigator.onLine); setToday(dateKey()) }
     const timer = window.setInterval(update, 30000)
@@ -61,7 +66,7 @@ function Workspace({ owner, exit }: { owner: string; exit: () => void }) {
   }, [])
   useEffect(() => {
     let active = true
-    void Promise.all([entriesFor(owner), loadTracker(owner)]).then(([storedEntries, storedTracker]) => {
+    void Promise.all([syncEntries(owner).then(count => { if (active && count) setSyncConflict(true) }).catch(() => { if (active) setError('Chưa đồng bộ được bài ngoại tuyến. Bản lưu vẫn còn trên thiết bị.') }).then(() => entriesFor(owner)), loadTracker(owner)]).then(([storedEntries, storedTracker]) => {
       if (!active) return
       setEntries(storedEntries)
       trackerRef.current = storedTracker ?? emptyTracker
@@ -70,12 +75,33 @@ function Workspace({ owner, exit }: { owner: string; exit: () => void }) {
     return () => { active = false }
   }, [owner, reload])
 
-  async function open(entry?: Entry, day = today) {
+  useEffect(() => {
+    if (!supabase || owner === localOwner) return
+    let active = true
+    const sync = () => {
+      void syncEntries(owner).then(count => {
+        if (active && count) setSyncConflict(true)
+        return entriesFor(owner)
+      }).then(value => {
+        if (active) setEntries(value)
+      }).catch(() => {
+        if (active) setError('Chưa đồng bộ được bài ngoại tuyến. Hãy thử lại.')
+      })
+    }
+    window.addEventListener('online', sync)
+    return () => { active = false; window.removeEventListener('online', sync) }
+  }, [owner])
+
+  async function open(entry?: Entry, day = today, append?: string) {
     setOpening(true)
     setError('')
     try {
       const initial = await loadDraft(owner, day, entry?.id) ?? entry ?? emptyDraft
-      setEditing({ day: entry?.day ?? day, entry, initial, id: entry?.id ?? crypto.randomUUID() })
+      const prepared = append ? { ...initial, body: [initial.body, append].filter(Boolean).join('\n\n') } : initial
+      if (prepared.body.length > 50000) { setError('Bản nháp quá dài để thêm ghi nhanh.'); return }
+      if (append) await write(draftKey(owner, day, entry?.id), prepared)
+      setQuick(false)
+      setEditing({ day: entry?.day ?? day, entry, initial: prepared, id: entry?.id ?? crypto.randomUUID() })
       window.scrollTo(0, 0)
     } catch { setError('Chưa thể mở trình viết.') } finally { setOpening(false) }
   }
@@ -114,9 +140,11 @@ function Workspace({ owner, exit }: { owner: string; exit: () => void }) {
     const current = trackerRef.current
     return saveTracker({ ...current, days: { ...current.days, [today]: { ...current.days[today], ...patch } } })
   }
-  function navigate(next: Tab) { setTab(next); setMetric(false); window.scrollTo(0, 0) }
+  function navigate(next: Tab) { setEnglishEntry(''); setTab(next); setMetric(false); setQuick(false); window.scrollTo(0, 0) }
   async function signOut() {
     if (supabase) {
+      if (await hasPendingEntries(owner)) throw new Error('Còn bài chưa đồng bộ. Kết nối mạng và thử lại trước khi đăng xuất.')
+      if (!window.confirm('Đăng xuất sẽ xóa bản nháp, ghi nhanh, ký ức, bản tiếng Anh và dữ liệu theo dõi lưu trên trình duyệt này. Bài đã đồng bộ vẫn nằm trong tài khoản. Bạn muốn đăng xuất?')) return
       const { error } = await supabase.auth.signOut({ scope: 'local' })
       if (error) throw error
       await clearOwner(owner)
@@ -126,19 +154,27 @@ function Workspace({ owner, exit }: { owner: string; exit: () => void }) {
   const active = visibleEntries(entries, false)
   return <div className="shell">
     <a href="#content" className="skip">Tới nội dung</a>
-    {offline && <p className="offline" role="status">Đang ngoại tuyến. Bản nháp vẫn lưu trên thiết bị.</p>}
+    {offline && <p className="offline" role="status">Đang ngoại tuyến. Bài mới sẽ lưu trên thiết bị và đồng bộ khi có mạng.</p>}
+    {syncConflict && <p className="offline" role="status">Có bài thay đổi trên thiết bị khác. Bản trên máy chủ được giữ lại. Bài sửa ngoại tuyến được lưu riêng để bạn đối chiếu.</p>}
     {error && <ErrorNotice retry={() => { setError(''); setLoading(true); setReload(count => count + 1) }}>{error}</ErrorNotice>}
     {loading || opening ? <main id="content" className="subpage" aria-busy="true"><p role="status">Đang tải…</p><div className="skeleton" /><div className="skeleton" /></main> : editing ?
-      <Editor owner={owner} day={editing.day} existing={editing.entry} initial={editing.initial} onSave={finishEditor} onTrash={() => finishEditor()} onClose={() => setEditing(undefined)} /> :
+      <Editor owner={owner} day={editing.day} existing={editing.entry} initial={editing.initial} onSave={finishEditor} onTrash={() => finishEditor()} onClose={() => setEditing(undefined)} onEnglish={() => {
+        navigate('profile')
+        setEnglishEntry(editing.id)
+        setEditing(undefined)
+      }} /> :
       <>
-        {metric ? <Metrics day={tracker.days[today] ?? {}} save={updateDay} close={() => setMetric(false)} /> :
-          tab === 'home' ? <Home saving={pendingTrackerWrites > 0} today={today} tracker={tracker} update={patch => { void updateDay(patch).catch(() => setError('Chưa thể lưu thông tin theo dõi.')) }} entries={active} edit={entry => { void open(entry) }} profile={() => navigate('profile')} metrics={() => setMetric(true)} /> :
-          tab === 'calendar' ? <Archive entries={entries} today={today} edit={(entry, day) => { void open(entry, day) }} restore={entry => persist({ ...entry, deleted_at: null, updated_at: new Date().toISOString() }, entry)} /> :
-          tab === 'insights' ? <Insights entries={active} tracker={tracker} /> :
-          <Profile tracker={tracker} save={saveTracker} signOut={signOut} local={owner === localOwner} clear={async () => { await clearOwner(owner); trackerRef.current = emptyTracker; setTracker(emptyTracker); if (owner === localOwner) setEntries([]) }} />}
+        {quick ? <main id="content" className="subpage">
+          <div className="actions"><button className="primary" onClick={() => void open()}>Viết nhật ký</button><button className="quiet" onClick={() => setQuick(false)}>Đóng</button></div>
+          <QuickCapture day={today} notes={tracker.notes ?? []} save={notes => saveTracker({ ...trackerRef.current, notes })} openEntry={body => { void open(undefined, today, body) }} />
+        </main> : metric ? <Metrics day={tracker.days[today] ?? {}} save={updateDay} close={() => setMetric(false)} /> :
+          tab === 'home' ? <Home saving={pendingTrackerWrites > 0} today={today} tracker={tracker} saveDay={updateDay} update={patch => { void updateDay(patch).catch(() => setError('Chưa thể lưu thông tin theo dõi.')) }} entries={active} edit={entry => { void open(entry) }} profile={() => navigate('profile')} metrics={() => setMetric(true)} /> :
+          tab === 'calendar' ? <Archive entries={entries} today={today} tracker={tracker} initialDate={calendarDate} edit={(entry, day) => { void open(entry, day) }} restore={entry => persist({ ...entry, deleted_at: null, updated_at: new Date().toISOString() }, entry)} /> :
+          tab === 'insights' ? <Insights entries={active} tracker={tracker} today={today} open={entry => { void open(entry) }} choose={day => { setCalendarDate(day); navigate('calendar') }} /> :
+          <Profile englishEntry={englishEntry} importEntry={persist} today={today} entries={active} open={entry => { void open(entry) }} tracker={tracker} save={saveTracker} signOut={signOut} local={owner === localOwner} clear={async () => { await clearOwner(owner); trackerRef.current = emptyTracker; setTracker(emptyTracker); if (owner === localOwner) setEntries([]) }} />}
         <nav className="bottom-nav" aria-label="Điều hướng chính">
           {nav.map(({ id, label, icon: Icon }, index) => <div className="nav-item" key={id}>
-            {index === 2 && <button className="nav-add" aria-label="Viết nhật ký mới" onClick={() => void open()}><Plus size={30} /></button>}
+            {index === 2 && <button className="nav-add" aria-label="Thêm ghi chép" onClick={() => setQuick(value => !value)}><Plus size={30} /></button>}
             <button aria-current={tab === id ? 'page' : undefined} onClick={() => navigate(id)}><Icon size={22} /><span>{label}</span></button>
           </div>)}
         </nav>

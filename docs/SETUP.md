@@ -21,3 +21,12 @@ Nếu chưa cấu hình hai biến Supabase, bản build cung cấp chế độ 
 - Tài khoản Supabase có thể khôi phục bài từ **Lịch → Thùng rác** trong 30 ngày. Bản nháp, ảnh đại diện và chỉ số ở trong IndexedDB. Giữ dữ liệu trình duyệt nếu còn cần chúng.
 - Có thể chạy Supabase CLI và Docker với `supabase start`. Tạo tài khoản thử trong Studio. Nếu muốn chạy seed hư cấu sau đó, đặt `archive.seed_owner` thành UUID tài khoản thử trong cùng phiên SQL, rồi chạy `supabase/seed.sql`.
 - Xuất/nhập bản sao lưu và đồng bộ dữ liệu trên thiết bị thuộc các giai đoạn sau.
+
+## Công cụ AI tùy chọn
+
+Nhật ký tiếng Anh có thể dùng thủ công ngay. Để dùng dịch, góp ý, ngữ pháp và gợi ý từ vựng bằng AI:
+
+1. Áp dụng migration `20261204010000_ai_quota.sql` cho dự án Supabase. Hàm giới hạn mỗi tài khoản 20 yêu cầu AI/ngày UTC.
+2. Đặt `OPENAI_API_KEY` trong **Edge Functions → Secrets** của Supabase. Không đặt khóa này trong GitHub Pages Variables.
+3. Từ bản checkout đã link dự án, chạy `supabase functions deploy archive-ai --no-verify-jwt`. Hàm tự kiểm tra access token với Supabase Auth trước khi gọi AI.
+4. Tạo GitHub Actions variable `VITE_ARCHIVE_AI_ENABLED` với giá trị `true`, sau đó triển khai lại GitHub Pages. Trong **Cá nhân → Nhật ký tiếng Anh**, người dùng có thể bật và xác nhận từng yêu cầu.

@@ -152,3 +152,37 @@ progress::-moz-progress-bar { background: #79b6a3; border-radius: 20px }
 .welcome > :first-child { min-width: 0 }
 .welcome h1 { font-size: clamp(1.85rem, 7.4vw, 3.3rem) }
 .journal-head h2 { min-width: 0 }
+
+.calendar { display: grid; gap: 8px }
+.calendar-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 3px; text-align: center }
+.calendar-grid button, .pixel-grid button { min-height: 44px; border: 1px solid #dcc7ce; border-radius: 9px; background: #f9eff1 }
+.calendar-grid button[aria-pressed=true] { outline: 2px solid var(--accent); outline-offset: -2px; font-weight: 900 }
+.year-months { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 245px), 1fr)) }
+.pixel-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 3px }
+.pixel-grid button { font-size: .8rem }
+.mood-key { padding: 6px 10px; border-radius: 20px }
+.form select { min-height: 44px; padding: 6px 9px; border: 1px solid #bb9ca4; border-radius: 10px; background: white }
+.journal-preview { min-height: 120px; padding: 10px; border: 1px solid #bb9ca4; border-radius: 10px }
+.journal-preview ul, .journal-preview ol { list-style: revert; padding-inline-start: 1.5em }
+.journal-preview p + p { margin-top: .75em }
+.note-list li { align-items: start; flex-direction: column }
+audio { max-width: 100% }
+.memory-list li { flex-direction: column; align-items: start; white-space: pre-wrap }
+.bilingual { display: grid; gap: 12px; white-space: pre-wrap }
+.bilingual p { padding: 10px; border-radius: 10px; background: #f9eff1 }
+.preserve-lines { white-space: pre-wrap }
+.form .ai-opt-in { display: flex; align-items: center }
+@media (min-width: 640px) { .bilingual { grid-template-columns: repeat(2, minmax(0, 1fr)) } }
+.form .weekdays label { display: flex; min-height: 44px; align-items: center; gap: 4px }
+.print-journal { display: none }
+@media print {
+  body:has(.print-journal) { background: white }
+  body:has(.print-journal) .shell { display: contents }
+  body:has(.print-journal) .shell > :not(main),
+  .subpage:has(.print-journal) > :not(section:has(.print-journal)),
+  section:has(.print-journal) > :not(.print-journal) { display: none }
+  .subpage:has(.print-journal), section:has(.print-journal) { display: block; max-width: none; padding: 0; border: 0; box-shadow: none }
+  .print-journal { display: block; color: black; white-space: pre-wrap }
+  .print-journal article { margin-block: 1em; overflow-wrap: anywhere }
+  .print-journal h2 { break-after: avoid }
+}
