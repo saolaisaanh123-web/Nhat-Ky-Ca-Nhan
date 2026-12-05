@@ -1,3 +1,4 @@
+import { JournalSummary } from './JournalSummary'
 import { useEffect, useState, type ReactNode } from 'react'
 import { CalendarDays, ChartNoAxesColumn, ImagePlus, Plus, Trash2 } from 'lucide-react'
 import { dateKey, displayDate, entryTags, moods, normalize, visibleEntries, type Day, type Entry, type Tracker } from './model'
@@ -33,6 +34,8 @@ export function Archive({ entries, today, tracker, initialDate, edit, restore, e
   return <main id="content" className="subpage"><div className="page-head"><div><CalendarDays size={22} /><h1>Lịch nhật ký</h1></div><button className="primary" onClick={() => edit(undefined, date || today)}><Plus size={17} /> Thêm bài</button></div>
     <section className="paper form"><div className="actions"><button className="quiet" aria-pressed={!trash} onClick={() => { setTrash(false); setTag(''); setError('') }}>Bài viết</button><button className="quiet" aria-pressed={trash} onClick={() => { setTrash(true); setTag(''); setError('') }}><Trash2 size={16} /> Thùng rác</button></div>
       {!trash && <MonthCalendar key={date.slice(0, 7) || today.slice(0, 7)} today={today} selected={date} entries={visibleEntries(entries, false)} days={tracker.days} choose={setDate} />}
+      {!trash && <div className="actions"><button className="quiet" onClick={() => setDate(today)}>Hôm nay</button>
+        {date && <button className="quiet" onClick={() => setDate('')}>Tất cả ngày</button>}</div>}
       <label>Tìm bài viết<input type="search" value={query} onChange={event => setQuery(event.target.value)} /></label>
       {tags.length > 0 && <label>Lọc theo thẻ<select value={tag} onChange={event => setTag(event.target.value)}>
         <option value="">Tất cả thẻ</option>{tags.map(value => <option key={value}>{value}</option>)}
@@ -73,7 +76,8 @@ export function Insights({ tracker, entries, today, choose, open }: { tracker: T
     <section className="paper form"><h2>Cảm xúc đã ghi</h2><p>{total} ngày có ghi cảm xúc trên thiết bị này.</p>
       {total === 0 ? <p>Hãy ghi cảm xúc để bắt đầu theo dõi.</p> : moods.map((mood, i) => <div key={mood} className="stat"><span>{mood}</span><progress aria-label={mood} value={counts[i]} max={total} /><span>{counts[i]}</span></div>)}
       <h2>Nhật ký</h2><p>{entries.length} bài đang lưu.</p></section>
-    <section className="paper form"><h2>Tổng kết nhật ký</h2>
+    <JournalSummary entries={entries} days={tracker.days} today={today} choose={choose} />
+    <section className="paper form"><h2>Chủ đề và giấc ngủ</h2>
       <label>Khoảng thời gian<select value={range} onChange={event => { setRange(Number(event.target.value)); setTopic('') }}><option value={7}>7 ngày</option><option value={30}>30 ngày</option><option value={365}>365 ngày</option></select></label>
       <p>{recent.length} bài trong {range} ngày</p>
       {topics.length > 0 ? <ul>{topics.map(([tag, count]) => <li key={tag}><button type="button" className="quiet" aria-pressed={topic === tag} onClick={() => setTopic(tag)}>#{tag} · {count} bài</button></li>)}</ul> : <p>Chưa có thẻ trong khoảng thời gian này.</p>}

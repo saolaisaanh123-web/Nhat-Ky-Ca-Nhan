@@ -1,3 +1,5 @@
+import { decodePhoto } from './photos'
+
 const files = import.meta.glob<string>('./sticker-assets/*.webp', {
   eager: true,
   import: 'default',
@@ -26,13 +28,7 @@ export function resolveSticker(choice?: string) {
 
 export async function prepareSticker(file: File) {
   if (!file.size || file.size > 2 * 1024 * 1024) throw new Error('Ảnh phải có dung lượng tối đa 2 MB.')
-  const heic = /\.(heic|heif)$/i.test(file.name) || /^image\/(heic|heif)$/.test(file.type)
-  if (!heic && !['image/png', 'image/jpeg', 'image/webp', 'image/gif'].includes(file.type))
-    throw new Error('Chọn PNG, JPG, WebP, GIF hoặc HEIC.')
-  const blob = heic
-    ? await (await import('heic-to/csp')).heicTo({ blob: file, type: 'image/jpeg', quality: 0.85 })
-    : file
-  const bitmap = await createImageBitmap(blob)
+  const bitmap = await decodePhoto(file, ['image/png', 'image/jpeg', 'image/webp', 'image/gif'])
   try {
     const scale = Math.min(1, 512 / Math.max(bitmap.width, bitmap.height))
     const canvas = document.createElement('canvas')

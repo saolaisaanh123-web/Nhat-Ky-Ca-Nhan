@@ -1,9 +1,11 @@
+import { EntryPhotos } from './EntryPhotos'
+import { entryPhotos, maxPhotos, preparePhoto } from './photos'
 import { StickerBoard } from './StickerBoard'
 import { useEffect, useRef, useState } from 'react'
-import Markdown from 'react-markdown'
-import { ImagePlus, Save, Trash2, X } from 'lucide-react'
+import { JournalText } from './JournalText'
+import { Save, Trash2, X } from 'lucide-react'
 import { displayDate, type Draft, type Entry, type EntryRevision, type Tracker } from './model'
-import { EntryConflict, entryHistory, imageUrl, readImage, saveDraftData } from './store'
+import { EntryConflict, entryHistory, saveDraftData } from './store'
 
 export function ErrorNotice({ children, retry }: { children: string; retry?: () => void }) {
   return <p className="error" role="alert">{children}{retry && <button className="quiet" onClick={retry}>Thử lại</button>}</p>
@@ -39,7 +41,7 @@ export default function Editor({ library, owner, day, existing, initial, onSave,
   const [dirty, setDirty] = useState(false)
   const [status, setStatus] = useState('')
   const [error, setError] = useState('')
-  const [preview, setPreview] = useState('')
+  const photos = entryPhotos(draft)
   const [busy, setBusy] = useState(false)
   useEffect(() => {
     if (!dirty || busy) return
@@ -48,12 +50,6 @@ export default function Editor({ library, owner, day, existing, initial, onSave,
     }, 450)
     return () => window.clearTimeout(timer)
   }, [owner, day, originalId, draft, dirty, busy])
-  useEffect(() => {
-    if (!draft.image) return
-    let active = true
-    void imageUrl(draft.image).then(url => { if (active) setPreview(url) }, () => { if (active) setError('Không thể mở ảnh đính kèm.') })
-    return () => { active = false }
-  }, [draft.image])
   function update(patch: Partial<Draft>) {
     setDirty(true)
     setStatus('')
@@ -87,13 +83,22 @@ export default function Editor({ library, owner, day, existing, initial, onSave,
         <button type="button" className="quiet" disabled={showPreview} onClick={() => format('*', '*')}>Nghiêng</button>
         <button type="button" className="quiet" disabled={showPreview} onClick={() => format('\n## ')}>Tiêu đề đoạn</button>
         <button type="button" className="quiet" disabled={showPreview} onClick={() => format('\n- ')}>Danh sách</button>
+        <button type="button" className="quiet" disabled={showPreview} onClick={() => format('\n> ')}>Trích dẫn</button>
         <button type="button" className="quiet" aria-pressed={showPreview} onClick={() => setShowPreview(value => !value)}>{showPreview ? 'Sửa nội dung' : 'Xem trước'}</button>
       </div>
-      {showPreview ? <div className="journal-preview"><Markdown skipHtml disallowedElements={['a', 'img']} unwrapDisallowed>{draft.body}</Markdown></div> :
+      {showPreview ? <JournalText body={draft.body} /> :
       <label>Nội dung<textarea ref={bodyInput} value={draft.body} rows={10} maxLength={50000} onChange={event => update({ body: event.target.value })} placeholder="Viết vài dòng cho chính mình…" /></label>}
       <small>Dùng #the để nhóm các bài viết theo chủ đề.</small>
-      {draft.image && preview && <img className="entry-image" src={preview} alt="Ảnh đính kèm bài viết" />}
-      <div className="actions"><label className="quiet file-button"><ImagePlus size={18} /> Chọn ảnh<input type="file" accept="image/jpeg,image/png,image/webp,image/avif" disabled={busy} onChange={event => { const file = event.target.files?.[0]; if (file) void readImage(file).then(image => { setError(''); update({ image }) }, reason => setError(reason.message)); event.target.value = '' }} /></label>{draft.image && <button type="button" className="quiet" onClick={() => { setPreview(''); update({ image: null }) }}>Gỡ ảnh</button>}</div>
+      <EntryPhotos photos={photos} busy={busy} remove={index => {
+        const [image, ...extra_images] = photos.filter((_, position) => position !== index)
+        update({ image: image ?? null, extra_images })
+      }} add={files => void perform(async () => {
+        if (photos.length + files.length > maxPhotos) throw new Error('Mỗi bài chứa tối đa 6 ảnh.')
+        const added: string[] = []
+        for (const file of files) added.push(await preparePhoto(file))
+        const [image, ...extra_images] = [...photos, ...added]
+        update({ image, extra_images })
+      }, 'Chưa xử lý được ảnh. Chọn tối đa 6 ảnh, mỗi ảnh gốc tối đa 20 MB.') } />
       {(Object.values(library ?? {}).some(item => item !== null) || !!draft.sticker_placements?.length) && <StickerBoard library={library} placements={draft.sticker_placements ?? []} change={sticker_placements => update({ sticker_placements })} />}
       {error && <ErrorNotice>{error}</ErrorNotice>}
       <p className="status" role="status">{status}</p>
@@ -102,7 +107,7 @@ export default function Editor({ library, owner, day, existing, initial, onSave,
           if (dirty) await saveDraftData(owner, day, originalId, draft)
           onEnglish()
         }, 'Chưa thể lưu bản nháp. Hãy thử lại.')}>Bản tiếng Anh của bài đã lưu</button>}
-        <button className="primary" disabled={busy || !draft.title.trim() && !draft.body.trim() && !draft.image && !draft.sticker_placements?.length}><Save size={17} /> Lưu bài</button>
+        <button className="primary" disabled={busy || !draft.title.trim() && !draft.body.trim() && photos.length === 0 && !draft.sticker_placements?.length}><Save size={17} /> Lưu bài</button>
         {existing && <button type="button" className="quiet" disabled={busy} onClick={() => { if (window.confirm('Chuyển bài vào thùng rác? Bạn có thể khôi phục trong 30 ngày.')) void perform(onTrash, 'Chưa thể chuyển bài vào thùng rác.') }}><Trash2 size={17} /> Chuyển vào thùng rác</button>}
       </div>
     </form>

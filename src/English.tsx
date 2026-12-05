@@ -1,3 +1,4 @@
+import { JournalText } from './JournalText'
 import { useState } from 'react'
 import { dateKey, type Entry, type EnglishData, type Word } from './model'
 import { ErrorNotice } from './Editor'
@@ -70,8 +71,8 @@ export function English({ entries, data = empty, initialEntry = '', save }: {
           <button key={value} className="quiet" aria-pressed={reading === value} onClick={() => setReading(value)}>{label}</button>)}
       </div>
       <div className={reading === 'both' && translation ? 'bilingual' : 'preserve-lines'}>
-        {reading !== 'en' && <p lang="vi">{entry.body}</p>}
-        {reading !== 'vi' && (translation ? <p lang="en">{translation.text}</p> : <p>Chưa có bản tiếng Anh cho phiên bản và trình độ này.</p>)}
+        {reading !== 'en' && <JournalText language="vi" body={entry.body} />}
+        {reading !== 'vi' && (translation ? <JournalText language="en" body={translation.text} /> : <p>Chưa có bản tiếng Anh cho phiên bản và trình độ này.</p>)}
       </div>
       {!translation && data.translations.some(item => item.id === entry.id && item.level === level) && <p>Bản tiếng Anh trước đó thuộc phiên bản cũ của bài.</p>}
       <label>Bản tiếng Anh<textarea value={transcript} rows={3} maxLength={20000} onChange={event => setTranscript(event.target.value)} /></label>

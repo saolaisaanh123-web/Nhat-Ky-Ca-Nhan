@@ -1,8 +1,9 @@
+import { maxPhotos } from './photos'
 import { strFromU8, strToU8, unzipSync, zipSync, type Unzipped } from 'fflate'
 import { blobData, dataBlob, decodeRecord, encodeRecord, type AccountRecord } from './accountData'
 import type { Entry, StickerPlacement } from './model'
 
-const version = 3
+const version = 4
 const maxSize = 100 * 1024 * 1024
 const uuid = /^[a-z0-9]{8}-(?:[a-z0-9]{4}-){3}[a-z0-9]{12}$/i
 const formats = ['image/jpeg', 'image/png', 'image/webp', 'image/avif']
@@ -26,6 +27,10 @@ function validText(item: Record<string, unknown>) {
     typeof item.body === 'string' && item.body.length <= 50000
 }
 
+function validGallery(value: unknown) {
+  return value == null || Array.isArray(value) && value.length < maxPhotos && value.every(path => typeof path === 'string')
+}
+
 function validPlacements(value: unknown): boolean {
   return value === undefined || value === null || Array.isArray(value) && value.length <= 8 && value.every(item =>
     object(item) && typeof item.id === 'string' && uuid.test(item.id) && typeof item.image === 'string' &&
@@ -41,7 +46,7 @@ function validAmount(value: unknown, max: number) {
 function validPayload(key: string, value: unknown): boolean {
   if (value === null) return true
   if (key.startsWith('sticker:')) return object(value) && typeof value.id === 'string' && uuid.test(value.id) && key === 'sticker:' + value.id && typeof value.name === 'string' && value.name.length <= 60 && typeof value.image === 'string'
-  if (key.startsWith('draft:')) return object(value) && validText(value) && validPlacements(value.sticker_placements) && (value.image === null || typeof value.image === 'string')
+  if (key.startsWith('draft:')) return object(value) && validText(value) && validPlacements(value.sticker_placements) && validGallery(value.extra_images) && (value.image === null || typeof value.image === 'string')
   if (key.startsWith('day:')) return object(value) &&
     (value.pushupSets === undefined || Array.isArray(value.pushupSets) && value.pushupSets.length <= 1000 &&
       value.pushupSets.every(count => validAmount(count, 10000))) &&
@@ -93,6 +98,7 @@ async function mapImages(record: AccountRecord, map: (value: string, folder: str
   if (record.record_key.startsWith('draft:') && object(payload))
     return { ...record, payload: { ...payload,
       image: typeof payload.image === 'string' && payload.image ? await map(payload.image, 'images') : payload.image,
+      ...(Array.isArray(payload.extra_images) ? { extra_images: await Promise.all(payload.extra_images.map(path => map(path, 'images'))) } : {}),
       ...(Array.isArray(payload.sticker_placements) ? { sticker_placements: await mapPlacements(payload.sticker_placements, map) } : {}),
     } }
   if (record.record_key.startsWith('sync-conflict:') && object(payload))
@@ -105,6 +111,7 @@ export async function createArchive(entries: Entry[], records: AccountRecord[], 
   const map = (value: string, folder: string) => packImage(value, folder, files, load)
   const packedEntries: Entry[] = []
   for (const entry of entries) packedEntries.push({ ...entry, image: entry.image ? await map(entry.image, 'images') : null,
+    ...(entry.extra_images ? { extra_images: await Promise.all(entry.extra_images.map(path => map(path, 'images'))) } : {}),
     ...(entry.sticker_placements ? { sticker_placements: await mapPlacements(entry.sticker_placements, map) } : {}) })
   const packedRecords: AccountRecord[] = []
   for (const record of records) packedRecords.push(await mapImages(await encodeRecord(record), map))
@@ -123,7 +130,7 @@ export async function openArchive(file: Blob) {
     return info.name === 'archive.json' || /^(?:images|stickers)\/[a-z0-9-]+\.(?:jpeg|png|webp|avif)$/i.test(info.name)
   } })
   const manifest: unknown = JSON.parse(strFromU8(files['archive.json'] ?? new Uint8Array()))
-  if (!object(manifest) || manifest.format !== 'the-archive' || (manifest.version !== version && manifest.version !== 2) ||
+  if (!object(manifest) || manifest.format !== 'the-archive' || (manifest.version !== version && manifest.version !== 3 && manifest.version !== 2) ||
     !Array.isArray(manifest.entries) || !Array.isArray(manifest.records)) return fail()
   async function unpack(path: string, folder: string) {
     const filename = new RegExp('^' + folder + '/[a-z0-9-]+\\.(jpeg|png|webp|avif)$', 'i').exec(path)
@@ -133,12 +140,13 @@ export async function openArchive(file: Blob) {
   const entries: Entry[] = []
   const ids = new Set<string>()
   for (const item of manifest.entries) {
-    if (!object(item) || typeof item.id !== 'string' || !uuid.test(item.id) || !date(item.day) || !validText(item) || !validPlacements(item.sticker_placements) ||
+    if (!object(item) || typeof item.id !== 'string' || !uuid.test(item.id) || !date(item.day) || !validText(item) || !validPlacements(item.sticker_placements) || !validGallery(item.extra_images) ||
       !validStamp(item.updated_at) || !(item.deleted_at === null || validStamp(item.deleted_at)) ||
       !(item.image === null || typeof item.image === 'string') || ids.has(item.id)) return fail()
     ids.add(item.id)
     entries.push({ id: item.id, day: item.day, title: item.title as string, body: item.body as string,
       updated_at: item.updated_at, deleted_at: item.deleted_at, image: item.image ? await unpack(item.image, 'images') : null,
+      ...(Array.isArray(item.extra_images) ? { extra_images: await Promise.all(item.extra_images.map(path => unpack(path, 'images'))) } : {}),
       ...(Array.isArray(item.sticker_placements) ? { sticker_placements: await mapPlacements(item.sticker_placements, unpack) } : {}) })
   }
   const records: AccountRecord[] = []

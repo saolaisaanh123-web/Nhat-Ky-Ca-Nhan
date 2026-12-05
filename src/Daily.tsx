@@ -37,6 +37,7 @@ export function MonthCalendar({ today, selected, entries, days, choose }: {
         </button>
       })}
     </div>
+    <div className="calendar-legend"><small>· Có bài</small>{moods.map((mood, index) => <span key={mood} style={{ background: colors[index] }}>{mood}</span>)}</div>
   </div>
 }
 

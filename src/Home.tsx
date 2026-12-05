@@ -31,7 +31,7 @@ export default function Home({ saving, today, tracker, saveDay, update, entries,
   const habits = tracker.habits.filter(habit => scheduled(habit, today))
   const completed = habits.filter(habit => done.includes(habit.id)).length
   const hour = new Date().getHours()
-  const first = entries.find(entry => entry.day === today)
+  const todaysEntries = entries.filter(entry => entry.day === today)
   const stickerFor = (slot: StickerSlot) => tracker.stickerLibrary?.[tracker.stickers?.[slot] ?? '']?.image ?? resolveSticker(tracker.stickers?.[slot])
   const greetingSticker = stickerFor('greeting')
   const rightSticker = stickerFor('journal-right')
@@ -62,13 +62,13 @@ export default function Home({ saving, today, tracker, saveDay, update, entries,
       <button className="metric sleep" onClick={metrics}><h2>Giấc ngủ <Moon size={16} /></h2><p>{day.sleep == null ? 'Chưa ghi' : day.sleep + ' giờ'}</p><CloudMoon className="metric-art" /></button>
       <button className="metric expenses" onClick={metrics}><h2>Số tiền đã chi hôm nay <Wallet size={16} /></h2><p>{vnd(spending(day))}</p></button>
     </section>
-    <section className="paper journal">
+    <section className="paper journal today-journal">
       <div className="card-sticker-row journal-head">
         <div className="card-sticker journal-sticker"><Sticker image={stickerFor('journal')} fallback="🦋" portrait /></div>
         <h2>Nhật ký hôm nay</h2><span className="tape" aria-hidden="true" />
       </div>
-      {first ? <div className="excerpt"><strong>{first.title || 'Không có tiêu đề'}</strong><p>{first.body || 'Bài viết có ảnh đính kèm.'}</p><button className="quiet" onClick={() => edit(first)}>Mở bài <Camera size={15} aria-hidden="true" /></button></div> : <p>Hôm nay có điều gì bạn muốn nhớ?</p>}
-      <div className="journal-action">{rightSticker && <div className="card-sticker journal-right-sticker"><Sticker image={rightSticker} portrait /></div>}<button className="primary" onClick={() => edit()}><Plus size={17} /> Thêm bài</button></div>
+      {todaysEntries.length > 0 ? todaysEntries.map(entry => <div key={entry.id} className="excerpt"><strong>{entry.title || 'Không có tiêu đề'}</strong><p>{entry.body || 'Bài viết có ảnh đính kèm.'}</p><button className="quiet" onClick={() => edit(entry)}>Mở bài <Camera size={15} aria-hidden="true" /></button></div>) : <p>Hôm nay có điều gì bạn muốn nhớ?</p>}
+      <div className="journal-action">{rightSticker && <div className="card-sticker journal-right-sticker"><Sticker image={rightSticker} portrait /></div>}<button className="primary write-today" onClick={() => edit()}><Plus size={17} /> Thêm bài</button></div>
     </section>
     <DailyReflection key={today} day={day} save={saveDay} />
   </main>
