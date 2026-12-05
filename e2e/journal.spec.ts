@@ -179,12 +179,12 @@ test('bản tiếng Anh được lưu riêng và có thể đổi chế độ đ
   await english.getByRole('textbox', { name: 'Bản tiếng Anh', exact: true }).fill('Today I wrote in my journal.')
   await english.getByRole('button', { name: 'Lưu bản tiếng Anh', exact: true }).click()
   await expect(english.getByRole('status')).toHaveText('Đã lưu bản tiếng Anh')
-  await expect(english.locator('p[lang=vi]')).toHaveText('Hôm nay tôi viết nhật ký.')
+  await expect(english.locator('.journal-preview[lang=vi]')).toHaveText('Hôm nay tôi viết nhật ký.')
   await english.getByRole('button', { name: 'Tiếng Anh', exact: true }).click()
-  await expect(english.locator('p[lang=vi]')).toHaveCount(0)
-  await expect(english.locator('p[lang=en]')).toHaveText('Today I wrote in my journal.')
+  await expect(english.locator('.journal-preview[lang=vi]')).toHaveCount(0)
+  await expect(english.locator('.journal-preview[lang=en]')).toHaveText('Today I wrote in my journal.')
   await english.getByRole('button', { name: 'Tiếng Việt', exact: true }).click()
-  await expect(english.locator('p[lang=vi]')).toHaveText('Hôm nay tôi viết nhật ký.')
+  await expect(english.locator('.journal-preview[lang=vi]')).toHaveText('Hôm nay tôi viết nhật ký.')
 })
 
 test('xem lại và đưa bản cũ vào bản nháp trước khi lưu', async ({ page }) => {
@@ -216,8 +216,8 @@ test('sao lưu ZIP và nhập lại hai lần không nhân bản bài', async ({
     mimeType: 'image/png',
     buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/iZk9HQAAAABJRU5ErkJggg==', 'base64'),
   }
-  await page.locator('input[type=file]').setInputFiles(image)
-  await expect(page.getByRole('img', { name: 'Ảnh đính kèm bài viết' })).toBeVisible()
+  await page.locator('input[type=file]').setInputFiles([image, { ...image, name: 'second.png' }])
+  await expect(page.getByRole('img', { name: 'Ảnh đính kèm bài viết 2' })).toBeVisible()
   await page.getByRole('button', { name: 'Lưu bài', exact: true }).click()
   await page.getByRole('button', { name: 'Cá nhân', exact: true }).click()
   await page.getByLabel('Chọn ảnh sticker', { exact: true }).setInputFiles(image)
@@ -229,6 +229,7 @@ test('sao lưu ZIP và nhập lại hai lần không nhân bản bài', async ({
   expect(file).toBeTruthy()
   const paths = Object.keys(unzipSync(await readFile(file!)))
   expect(paths).toEqual(expect.arrayContaining(['archive.json', expect.stringMatching(/^images\//), expect.stringMatching(/^stickers\//)]))
+  expect(paths.filter(path => path.startsWith('images/'))).toHaveLength(2)
   const input = page.getByLabel('Nhập bản sao ZIP')
   for (let repeat = 0; repeat < 2; repeat++) {
     page.once('dialog', dialog => dialog.accept())
@@ -248,7 +249,7 @@ test('sao lưu ZIP và nhập lại hai lần không nhân bản bài', async ({
     await expect(fresh.getByRole('button', { name: 'Xóa sticker' })).toBeVisible()
     await fresh.getByRole('button', { name: 'Lịch', exact: true }).click()
     await fresh.getByRole('button', { name: 'Mở bài' }).click()
-    await expect(fresh.getByRole('img', { name: 'Ảnh đính kèm bài viết' })).toBeVisible()
+    await expect(fresh.getByRole('img', { name: 'Ảnh đính kèm bài viết 2' })).toBeVisible()
   } finally { await fresh.close() }
 
 })
@@ -307,4 +308,39 @@ test('xóa vĩnh viễn trong thùng rác chỉ sau khi xác nhận', async ({ p
   await page.getByRole('button', { name: 'Lịch', exact: true }).click()
   await page.getByRole('button', { name: 'Thùng rác', exact: true }).click()
   await expect(remove).toHaveCount(0)
+})
+
+test('lưu nhiều ảnh gồm HEIC và xem lại sau khi tải trang', async ({ page }) => {
+  await page.getByRole('button', { name: 'Thêm bài', exact: true }).click()
+  await page.getByLabel('Tiêu đề', { exact: true }).fill('Ngày có hai ảnh')
+  const heic = await readFile(new URL('./fixtures/sticker.heic', import.meta.url))
+  await page.getByLabel('Chọn ảnh', { exact: true }).setInputFiles([
+    { name: 'first.heic', mimeType: 'image/heic', buffer: heic },
+    { name: 'second.heic', mimeType: 'image/heic', buffer: heic },
+  ])
+  await expect(page.getByRole('img', { name: 'Ảnh đính kèm bài viết 2' })).toBeVisible()
+  await page.getByRole('button', { name: 'Lưu bài', exact: true }).click()
+  await expect(page.getByText('Ngày có hai ảnh', { exact: true })).toBeVisible()
+  await page.reload()
+  await page.getByRole('button', { name: 'Mở bài' }).click()
+  await expect(page.getByRole('img', { name: 'Ảnh đính kèm bài viết 1' })).toBeVisible()
+  await expect(page.getByRole('img', { name: 'Ảnh đính kèm bài viết 2' })).toBeVisible()
+  await page.getByRole('button', { name: 'Gỡ ảnh 1' }).click()
+  await expect(page.getByRole('img', { name: 'Ảnh đính kèm bài viết', exact: true })).toBeVisible()
+})
+
+test('giữ giao diện tối và mở ngày có bài từ heatmap', async ({ page }) => {
+  await page.getByRole('button', { name: 'Thêm bài', exact: true }).click()
+  await page.getByLabel('Tiêu đề', { exact: true }).fill('Bài hiện trên heatmap')
+  await page.getByRole('button', { name: 'Lưu bài', exact: true }).click()
+  await page.getByRole('button', { name: 'Cá nhân', exact: true }).click()
+  await page.getByRole('combobox', { name: 'Giao diện', exact: true }).selectOption('dark')
+  await page.reload()
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
+  await page.getByRole('button', { name: 'Phân tích', exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'Tổng kết tuần và tháng' })).toBeVisible()
+  await page.getByRole('button', { name: 'Tháng', exact: true }).click()
+  await page.getByRole('button', { name: /\d{4}-\d{2}-\d{2}, 1 bài/ }).click()
+  await expect(page.getByRole('heading', { name: 'Lịch nhật ký' })).toBeVisible()
+  await expect(page.getByText('Bài hiện trên heatmap', { exact: true })).toBeVisible()
 })

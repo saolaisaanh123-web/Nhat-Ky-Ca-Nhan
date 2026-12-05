@@ -44,7 +44,7 @@ export function draftKey(owner: string, day: string, id?: string) {
 export const loadDraft = (owner: string, day: string, id?: string) => read<Draft>(draftKey(owner, day, id))
 export const loadTracker = (owner: string) => read<Tracker>(owner + ':tracker')
 
-const entryFields = 'id, day, title, body, image, updated_at, deleted_at, sticker_placements'
+const entryFields = 'id, day, title, body, image, updated_at, deleted_at, sticker_placements, extra_images'
 type PendingEntry = { entry: Entry; baseVersion: string | null }
 
 async function recordsFor<T>(prefix: string): Promise<T[]> {
@@ -221,22 +221,34 @@ class EntryNetworkError extends Error {}
 
 async function pushEntry(owner: string, entry: Entry, previous?: Entry) {
   const client = supabase!
-  const uploaded = entry.image?.startsWith('data:') ? owner + '/' + entry.id + '/' + crypto.randomUUID() : null
-  if (uploaded && entry.image) {
-    const blob = dataBlob(entry.image)
-    const { error } = await client.storage.from('entry-images').upload(uploaded, blob)
+  const uploaded: string[] = []
+  async function upload(image: string) {
+    if (!image.startsWith('data:')) return image
+    const path = owner + '/' + entry.id + '/' + crypto.randomUUID()
+    const { error } = await client.storage.from('entry-images').upload(path, dataBlob(image))
     if (error) {
       if (error.name === 'StorageUnknownError' && 'originalError' in error && error.originalError instanceof TypeError) throw new EntryNetworkError()
       throw error
     }
+    uploaded.push(path)
+    return path
   }
-  const result = { ...entry, image: uploaded ?? entry.image }
+  let result: Entry
+  try {
+    const image = entry.image ? await upload(entry.image) : null
+    const extra_images: string[] = []
+    for (const photo of entry.extra_images ?? []) extra_images.push(await upload(photo))
+    result = { ...entry, image, ...(entry.extra_images != null ? { extra_images } : {}) }
+  } catch (error) {
+    if (uploaded.length) await client.storage.from('entry-images').remove(uploaded).catch(() => {})
+    throw error
+  }
   const row = { ...result, user_id: owner }
   const response = previous
     ? await client.from('entries').update(row).eq('id', entry.id).eq('user_id', owner).eq('updated_at', previous.updated_at).select('id').maybeSingle()
     : await client.from('entries').insert(row)
   if (response.error || (previous && !response.data)) {
-    if (uploaded && response.status > 0) await client.storage.from('entry-images').remove([uploaded])
+    if (uploaded.length && response.status > 0) await client.storage.from('entry-images').remove(uploaded).catch(() => {})
     if (response.status === 0) throw new EntryNetworkError()
     if (!response.error || response.error.code === '23505') throw new EntryConflict()
     throw response.error

@@ -104,3 +104,27 @@ select to_regclass('public.habits') as habits,
 - Dùng **Chia sẻ → Thêm vào MH chính**. Mở biểu tượng mới khi đang có mạng, tải lại một lần, sau đó bật chế độ máy bay. Viết bài có ảnh, đóng rồi mở lại ứng dụng. Bật mạng, mở lại app và kiểm tra bài đã xuất hiện ở thiết bị khác.
 - Dùng bài thử đã sao lưu. Chuyển bài vào thùng rác, hủy xác nhận xóa một lần rồi xác nhận. Kiểm tra bài biến mất và không thể khôi phục bằng thiết bị thứ hai.
 - Kiểm tra bucket `entry-images` vẫn private. Sau lượt dọn rác thành công, kiểm tra ảnh chỉ dùng bởi bài thử đã được xóa.
+
+### Giai đoạn 4 trên Supabase
+
+1. Xuất ZIP trước khi đổi phiên bản. Trên dự án dùng Supabase, chạy `supabase/migrations/20261205030000_entry_gallery.sql` trong **SQL Editor → New query → Primary Database** trước khi triển khai giao diện. File SQL thêm cột `entries.extra_images` và cập nhật quy trình dọn ảnh. Các bài trước đây vẫn dùng ảnh chính đã lưu.
+2. Sau khi SQL chạy thành công, kiểm tra cột mới bằng câu lệnh sau. Kết quả cần là một dòng `extra_images`.
+
+```sql
+select column_name from information_schema.columns
+where table_schema = 'public' and table_name = 'entries'
+  and column_name = 'extra_images';
+```
+
+- Một bài có tối đa 6 ảnh. Mỗi ảnh mới giới hạn 20 MB trước khi nén. App thu cạnh dài xuống tối đa 1.600 px và thử giảm tiếp kích thước nếu cần. HEIC được chuyển ngay trong trình duyệt. Lần tải bộ giải mã đầu tiên cần mạng.
+- **Sao lưu ngay** xuất ZIP v4 có đủ ảnh bài viết, bản nháp và sticker. App đọc được ZIP v2/v3 và JSON cũ. Tệp JSON chỉ có ảnh chính, vì vậy dùng ZIP nếu cần sao lưu đủ ảnh.
+- Trong **Cá nhân → Hiển thị**, chọn Sáng, Tối hoặc Theo thiết bị. Lựa chọn được lưu riêng trong trình duyệt. Trong **Phân tích**, tổng kết tính từ thứ Hai hoặc ngày đầu tháng đến ngày chọn. Heatmap hiển thị 26 tuần, chạm ô để mở nhật ký theo ngày.
+- **Rollback.** Tải ZIP v4, sau đó triển khai frontend từ commit `9b434d0` nếu cần quay về Giai đoạn 3. Giữ nguyên cột `extra_images`, tài nguyên Storage, trigger và hàm dọn rác. Phiên bản cũ đọc được ảnh chính, ảnh bổ sung trở lại khi triển khai Giai đoạn 4. Dùng Giai đoạn 4 để nhập ZIP v4.
+
+### Checklist Giai đoạn 4 trên iPhone Safari
+
+- Tạo bài với một PNG và một HEIC, xem trước, ghi nháp, tải lại, lưu bài và gỡ riêng một ảnh. Thử thêm bảy ảnh để kiểm tra giới hạn.
+- Mở lịch tháng, chọn ô có bài và ô có màu cảm xúc. Thử **Hôm nay** và **Tất cả ngày**. Trong **Phân tích**, chuyển tuần/tháng rồi chạm ô heatmap để mở đúng ngày.
+- Dùng nút định dạng, xem trước đoạn trích dẫn, lưu bản tiếng Anh rồi đọc hai bản. Kiểm tra mục **Ngày này năm trước** với một bài có ngày thích hợp.
+- Chọn giao diện Tối, mở lại ứng dụng, kiểm tra lịch, bộ chọn ảnh và màn hình khóa PIN. Trên máy tính, so sánh vùng nhật ký hôm nay và theo dõi ở bố cục hai cột.
+- Xuất ZIP, nhập vào hồ sơ thử và kiểm tra đủ ảnh. Thử thao tác với bài thử sau khi thiết bị có mạng trở lại.

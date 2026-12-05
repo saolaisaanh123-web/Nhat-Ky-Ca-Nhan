@@ -1,3 +1,4 @@
+import { useTheme } from './theme'
 import { PrivacyLock, type PrivacyControls } from './PrivacyLock'
 import { useInstallApp } from './InstallApp'
 import { TrackingPage } from './TrackingPage'
@@ -43,7 +44,7 @@ function SignIn({ enter }: { enter: () => void }) {
   </main>
 }
 
-function Workspace({ owner, exit, privacy }: { owner: string; exit: () => void; privacy: PrivacyControls }) {
+function Workspace({ owner, exit, privacy, theme }: { owner: string; exit: () => void; privacy: PrivacyControls; theme: React.ReactNode }) {
   const install = useInstallApp()
   const [tab, setTab] = useState<Tab>('home')
   const [entries, setEntries] = useState<Entry[]>([])
@@ -147,7 +148,7 @@ function Workspace({ owner, exit, privacy }: { owner: string; exit: () => void; 
   async function finishEditor(draft?: Draft) {
     if (!editing) return
     if (draft) {
-      await persist({ title: draft.title, body: draft.body, image: draft.image, sticker_placements: draft.sticker_placements, id: editing.id, day: editing.day, deleted_at: null, updated_at: new Date().toISOString() }, editing.entry)
+      await persist({ title: draft.title, body: draft.body, image: draft.image, extra_images: draft.extra_images, sticker_placements: draft.sticker_placements, id: editing.id, day: editing.day, deleted_at: null, updated_at: new Date().toISOString() }, editing.entry)
     } else if (editing.entry) {
       await persist({ ...editing.entry, deleted_at: new Date().toISOString(), updated_at: new Date().toISOString() }, editing.entry)
     }
@@ -222,7 +223,7 @@ function Workspace({ owner, exit, privacy }: { owner: string; exit: () => void; 
           tab === 'home' ? <Home saving={pendingTrackerWrites > 0} today={today} tracker={tracker} saveDay={updateDay} update={patch => { void updateDay(patch).catch(() => setError('Chưa thể lưu thông tin theo dõi.')) }} entries={active} edit={entry => { void open(entry) }} profile={() => navigate('profile')} metrics={() => setMetric(true)} /> :
           tab === 'calendar' ? <Archive erase={async entry => { await purgeEntry(owner, entry); setEntries(current => current.filter(item => item.id !== entry.id)) }} entries={entries} today={today} tracker={tracker} initialDate={calendarDate} edit={(entry, day) => { void open(entry, day) }} restore={entry => persist({ ...entry, deleted_at: null, updated_at: new Date().toISOString() }, entry)} /> :
           tab === 'insights' ? <Insights entries={active} tracker={tracker} today={today} open={entry => { void open(entry) }} choose={day => { setCalendarDate(day); navigate('calendar') }} /> :
-          <Profile extras={<>{privacy.settings}{install}</>} owner={owner} allEntries={entries} restoreAccount={async records => {
+          <Profile extras={<><section className="paper form"><h2>Hiển thị</h2>{theme}</section>{privacy.settings}{install}</>} owner={owner} allEntries={entries} restoreAccount={async records => {
             const restored = await importAccountBackup(owner, records)
             trackerRef.current = restored
             setTracker(restored)
@@ -238,6 +239,7 @@ function Workspace({ owner, exit, privacy }: { owner: string; exit: () => void; 
 }
 
 export default function App() {
+  const theme = useTheme()
   const [owner, setOwner] = useState<string | null | undefined>(() => supabase ? undefined : localStorage.getItem('archive-device') ? localOwner : null)
   useEffect(() => {
     if (!supabase) return
@@ -247,6 +249,6 @@ export default function App() {
   if (owner === undefined) return <main className="subpage" aria-busy="true"><p role="status">Đang kiểm tra đăng nhập…</p><div className="skeleton" /></main>
   if (owner === null) return <SignIn enter={() => { localStorage.setItem('archive-device', '1'); setOwner(localOwner) }} />
   return <PrivacyLock key={owner} owner={owner}>{privacy =>
-    <Workspace privacy={privacy} owner={owner} exit={() => { localStorage.removeItem('archive-device'); setOwner(null) }} />
+    <Workspace theme={theme} privacy={privacy} owner={owner} exit={() => { localStorage.removeItem('archive-device'); setOwner(null) }} />
   }</PrivacyLock>
 }

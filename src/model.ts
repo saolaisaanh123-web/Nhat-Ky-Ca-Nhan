@@ -9,11 +9,12 @@ export type Entry = {
   title: string
   body: string
   image: string | null
+  extra_images?: string[] | null
   updated_at: string
   deleted_at: string | null
 }
 export type EntryRevision = Pick<Entry, 'title' | 'body' | 'updated_at'>
-export type Draft = Pick<Entry, 'title' | 'body' | 'image' | 'sticker_placements'>
+export type Draft = Pick<Entry, 'title' | 'body' | 'image' | 'extra_images' | 'sticker_placements'>
 export type Day = { expenses?: Expense[]; pushupSets?: number[]; mood?: number; water?: number; sleep?: number; steps?: number; done?: string[]; intention?: string; reflection?: string; moodNote?: string; energy?: number }
 export const stickerSlots = [
   { id: 'greeting', label: 'Lời chào' },

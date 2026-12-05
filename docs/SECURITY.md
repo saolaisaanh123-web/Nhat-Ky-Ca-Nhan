@@ -27,3 +27,9 @@
 - RPC xóa yêu cầu người dùng sở hữu bài, bài đã vào thùng rác và bản ghi chưa thay đổi. Bản ghi đã xóa có một dấu UUID để thiết bị cũ không tạo lại cùng ID. Chỉ service role chạy dọn toàn dự án. Function dọn ảnh gọi Storage API và chỉ xác nhận hàng đợi sau khi Storage báo thành công. Ảnh còn được bài hoặc bản nháp khác tham chiếu được giữ lại.
 - Bản sao ZIP đã xuất, cache của thiết bị ngoại tuyến và lịch sử cục bộ trên thiết bị khác có thể còn dữ liệu. Xóa thư viện sticker và xóa bài có vòng đời khác nhau. Ảnh sticker trong thư viện không bị xóa theo bài.
 - Cấu hình local dùng `[auth] enable_signup = false` để chặn tạo tài khoản công khai và bật provider Email cho tài khoản sẵn có. Cài đặt dự án thật phải được xác nhận trong Supabase Dashboard. Khóa dọn rác lưu trong Edge Function Secrets và Vault. Không lưu khóa quản trị hoặc khóa dọn dẹp trong frontend, Git hay bản ZIP.
+
+## Giai đoạn 4
+
+- Gallery dùng bucket private `entry-images` với thư mục UUID. SQL giới hạn số đường dẫn bổ sung và xác minh đường dẫn thuộc tài khoản của bài. Tác vụ dọn rác giữ ảnh vẫn được bài hoặc bản nháp khác tham chiếu.
+- Nén ảnh và HEIC chạy trong trình duyệt trước khi tải lên. Bản nháp ngoại tuyến và ZIP chứa ảnh dạng đọc được. Quyền truy cập ảnh và dữ liệu đồng bộ vẫn dựa vào tài khoản Supabase.
+- Trình đọc Markdown dùng chung cho bản gốc và bản dịch, bỏ HTML và tải ảnh hoặc liên kết nhúng. Các bộ tổng kết được tính từ dữ liệu nhật ký ứng dụng đã tải.

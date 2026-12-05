@@ -105,7 +105,7 @@ export function PrivacyLock({ owner, children }: { owner: string; children: (con
   </section>
   return <>
     <div hidden={locked} inert={locked}>{children({ enabled: !!config, lock, settings })}</div>
-    {locked && <main className="subpage sign-in">
+    {locked && <main className="subpage sign-in privacy-screen">
       <h1>Nhật ký đã khóa</h1>
       <form className="paper form" onSubmit={event => {
         event.preventDefault()
