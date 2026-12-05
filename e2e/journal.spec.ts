@@ -252,3 +252,15 @@ test('sao lưu ZIP và nhập lại hai lần không nhân bản bài', async ({
   } finally { await fresh.close() }
 
 })
+
+test('chuyển HEIC cục bộ và thu nhỏ ảnh sticker dưới CSP production', async ({ page }) => {
+  await page.getByRole('button', { name: 'Cá nhân', exact: true }).click()
+  await page.getByLabel('Chọn ảnh sticker', { exact: true }).setInputFiles({
+    name: 'sticker.heic',
+    mimeType: 'image/heic',
+    buffer: await readFile(new URL('./fixtures/sticker.heic', import.meta.url)),
+  })
+  const preview = page.getByRole('img', { name: 'Xem trước sticker' })
+  await expect(preview).toBeVisible()
+  await expect.poll(() => preview.evaluate((img: HTMLImageElement) => [img.naturalWidth, img.naturalHeight])).toEqual([512, 256])
+})
