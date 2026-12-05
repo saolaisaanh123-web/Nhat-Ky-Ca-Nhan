@@ -20,7 +20,9 @@ Nếu chưa cấu hình hai biến Supabase, bản build cung cấp chế độ 
 
 - Tài khoản Supabase có thể khôi phục bài từ **Lịch → Thùng rác** trong 30 ngày. Bản nháp, ảnh đại diện và chỉ số ở trong IndexedDB. Giữ dữ liệu trình duyệt nếu còn cần chúng.
 - Có thể chạy Supabase CLI và Docker với `supabase start`. Tạo tài khoản thử trong Studio. Nếu muốn chạy seed hư cấu sau đó, đặt `archive.seed_owner` thành UUID tài khoản thử trong cùng phiên SQL, rồi chạy `supabase/seed.sql`.
-- Xuất/nhập bản sao lưu và đồng bộ dữ liệu trên thiết bị thuộc các giai đoạn sau.
+- Trong **Cá nhân → Sao lưu bài nhật ký**, có thể xuất JSON kèm ảnh, nhập bản sao, xuất Markdown hoặc in và lưu PDF. Bản sao JSON chứa các bài đang lưu. Dữ liệu theo dõi và ghi nhanh nằm ngoài bản sao này.
+- Mở web khi có mạng ít nhất một lần để PWA tải các tệp cần thiết. Khi mất mạng, tài khoản đã đăng nhập có thể sửa các bài có trong bộ nhớ thiết bị. Các thay đổi chờ đồng bộ. Nếu máy chủ có bản mới hơn, bản sửa ngoại tuyến được lưu thành bài riêng để đối chiếu.
+- **Lịch sử chỉnh sửa** lưu tối đa 20 phiên bản phần chữ trên trình duyệt đã sửa bài. Mở phiên bản cũ và đưa nội dung vào bản nháp trước khi bấm **Lưu bài**.
 
 ## Công cụ AI tùy chọn
 

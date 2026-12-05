@@ -7,6 +7,7 @@ export type Entry = {
   updated_at: string
   deleted_at: string | null
 }
+export type EntryRevision = Pick<Entry, 'title' | 'body' | 'updated_at'>
 export type Draft = Pick<Entry, 'title' | 'body' | 'image'>
 export type Day = { mood?: number; water?: number; sleep?: number; steps?: number; done?: string[]; intention?: string; reflection?: string; moodNote?: string; energy?: number }
 export const stickerSlots = [
