@@ -35,3 +35,8 @@ jobs:
           version: 2.122.1
       - run: supabase start
       - run: supabase test db
+      - name: Replay migrations against existing journal data
+        run: |
+          set -o pipefail
+          cat supabase/replay-check.sql supabase/migrations/*.sql supabase/replay-verify.sql |
+            docker exec -i supabase_db_the-archive psql -X -U postgres -d postgres -v ON_ERROR_STOP=1

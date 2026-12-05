@@ -5,7 +5,7 @@ import { QuickCapture } from './QuickCapture'
 import Editor, { ErrorNotice } from './Editor'
 import { Archive, Insights, Metrics, Profile } from './Pages'
 import { dateKey, emptyDraft, emptyTracker, visibleEntries, type Day, type Draft, type Entry, type Tracker } from './model'
-import { clearOwner, discard, draftKey, entriesFor, hasPendingEntries, loadDraft, loadTracker, localOwner, saveEntry, supabase, supabaseConfigError, syncEntries, write } from './store'
+import { clearOwner, entriesFor, hasPendingEntries, importAccountBackup, loadDraft, loadTracker, localOwner, saveEntry, supabase, supabaseConfigError, syncAccount, syncEntries, pendingAccountData, saveDraftData, saveTrackerData } from './store'
 
 const nav = [
   { id: 'home', label: 'Trang chủ', icon: House },
@@ -54,6 +54,8 @@ function Workspace({ owner, exit }: { owner: string; exit: () => void }) {
   const [error, setError] = useState('')
   const [offline, setOffline] = useState(!navigator.onLine)
   const [today, setToday] = useState(dateKey)
+  const [accountNotice, setAccountNotice] = useState('')
+  const [logoutPrompt, setLogoutPrompt] = useState(false)
   const [syncConflict, setSyncConflict] = useState(false)
   const [calendarDate, setCalendarDate] = useState('')
   const [englishEntry, setEnglishEntry] = useState('')
@@ -66,7 +68,11 @@ function Workspace({ owner, exit }: { owner: string; exit: () => void }) {
   }, [])
   useEffect(() => {
     let active = true
-    void Promise.all([syncEntries(owner).then(count => { if (active && count) setSyncConflict(true) }).catch(() => { if (active) setError('Chưa đồng bộ được bài ngoại tuyến. Bản lưu vẫn còn trên thiết bị.') }).then(() => entriesFor(owner)), loadTracker(owner)]).then(([storedEntries, storedTracker]) => {
+    void Promise.all([syncEntries(owner).then(count => { if (active && count) setSyncConflict(true) }).catch(() => { if (active) setError('Chưa đồng bộ được bài ngoại tuyến. Bản lưu vẫn còn trên thiết bị.') }).then(() => entriesFor(owner)), syncAccount(owner).then(count => {
+      if (active && count) setAccountNotice('Có dữ liệu mới hơn từ thiết bị khác. Bản cũ được giữ trong bản sao lưu.')
+    }).catch(() => {
+      if (active) setAccountNotice('Dữ liệu cá nhân đang giữ trên máy. Chưa kết nối được dịch vụ đồng bộ.')
+    }).then(() => loadTracker(owner))]).then(([storedEntries, storedTracker]) => {
       if (!active) return
       setEntries(storedEntries)
       trackerRef.current = storedTracker ?? emptyTracker
@@ -88,8 +94,26 @@ function Workspace({ owner, exit }: { owner: string; exit: () => void }) {
         if (active) setError('Chưa đồng bộ được bài ngoại tuyến. Hãy thử lại.')
       })
     }
-    window.addEventListener('online', sync)
-    return () => { active = false; window.removeEventListener('online', sync) }
+    const syncSettings = () => {
+      void syncAccount(owner).then(async count => {
+        if (!active) return
+        const latest = await loadTracker(owner)
+        if (!active) return
+        if (latest) {
+          trackerRef.current = latest
+          setTracker(latest)
+        }
+        setAccountNotice(count ? 'Có dữ liệu mới hơn từ thiết bị khác. Bản cũ được giữ trong bản sao lưu.' : '')
+      }).catch(() => {
+        if (active) setAccountNotice('Dữ liệu cá nhân đang giữ trên máy. Chưa kết nối được dịch vụ đồng bộ.')
+      })
+    }
+    const reconnect = () => { sync(); syncSettings() }
+    const timer = window.setInterval(() => {
+      if (navigator.onLine && document.visibilityState === 'visible') syncSettings()
+    }, 20000)
+    window.addEventListener('online', reconnect)
+    return () => { active = false; window.clearInterval(timer); window.removeEventListener('online', reconnect) }
   }, [owner])
 
   async function open(entry?: Entry, day = today, append?: string) {
@@ -99,7 +123,7 @@ function Workspace({ owner, exit }: { owner: string; exit: () => void }) {
       const initial = await loadDraft(owner, day, entry?.id) ?? entry ?? emptyDraft
       const prepared = append ? { ...initial, body: [initial.body, append].filter(Boolean).join('\n\n') } : initial
       if (prepared.body.length > 50000) { setError('Bản nháp quá dài để thêm ghi nhanh.'); return }
-      if (append) await write(draftKey(owner, day, entry?.id), prepared)
+      if (append) await saveDraftData(owner, day, entry?.id, prepared)
       setQuick(false)
       setEditing({ day: entry?.day ?? day, entry, initial: prepared, id: entry?.id ?? crypto.randomUUID() })
       window.scrollTo(0, 0)
@@ -116,7 +140,7 @@ function Workspace({ owner, exit }: { owner: string; exit: () => void }) {
     } else if (editing.entry) {
       await persist({ ...editing.entry, deleted_at: new Date().toISOString(), updated_at: new Date().toISOString() }, editing.entry)
     }
-    await discard(draftKey(owner, editing.day, editing.entry?.id))
+    await saveDraftData(owner, editing.day, editing.entry?.id, null)
     setEditing(undefined)
   }
   async function saveTracker(value: Tracker) {
@@ -125,7 +149,7 @@ function Workspace({ owner, exit }: { owner: string; exit: () => void }) {
     setTracker(value)
     setPendingTrackerWrites(count => count + 1)
     try {
-      await write(owner + ':tracker', value)
+      await saveTrackerData(owner, previous, value)
     } catch (reason) {
       if (trackerRef.current === value) {
         trackerRef.current = previous
@@ -141,19 +165,34 @@ function Workspace({ owner, exit }: { owner: string; exit: () => void }) {
     return saveTracker({ ...current, days: { ...current.days, [today]: { ...current.days[today], ...patch } } })
   }
   function navigate(next: Tab) { setEnglishEntry(''); setTab(next); setMetric(false); setQuick(false); window.scrollTo(0, 0) }
-  async function signOut() {
-    if (supabase) {
-      if (await hasPendingEntries(owner)) throw new Error('Còn bài chưa đồng bộ. Kết nối mạng và thử lại trước khi đăng xuất.')
-      if (!window.confirm('Đăng xuất sẽ xóa bản nháp, ghi nhanh, ký ức, bản tiếng Anh và dữ liệu theo dõi lưu trên trình duyệt này. Bài đã đồng bộ vẫn nằm trong tài khoản. Bạn muốn đăng xuất?')) return
+  async function signOut(choice?: 'sync' | 'keep') {
+    if (supabase && owner !== localOwner) {
+      const pending = await hasPendingEntries(owner) || await pendingAccountData(owner)
+      if (pending && !choice) { setLogoutPrompt(true); return }
+      if (pending && choice === 'sync') {
+        await syncEntries(owner)
+        await syncAccount(owner)
+        if (await hasPendingEntries(owner) || await pendingAccountData(owner))
+          throw new Error('Vẫn còn dữ liệu chờ. Kết nối mạng hoặc chọn giữ lại trên thiết bị.')
+      }
       const { error } = await supabase.auth.signOut({ scope: 'local' })
       if (error) throw error
-      await clearOwner(owner)
     }
     exit()
   }
   const active = visibleEntries(entries, false)
   return <div className="shell">
     <a href="#content" className="skip">Tới nội dung</a>
+    {logoutPrompt && <section className="paper form" aria-label="Dữ liệu chờ đồng bộ">
+      <h2>Còn dữ liệu chờ đồng bộ</h2>
+      <p>Bạn có thể đồng bộ trước hoặc đăng xuất và giữ phần đang chờ trong trình duyệt này.</p>
+      <div className="actions">
+        <button className="primary" onClick={() => void signOut('sync').catch(() => setError('Chưa đồng bộ xong. Hãy thử lại hoặc chọn giữ dữ liệu.'))}>Đồng bộ rồi đăng xuất</button>
+        <button className="quiet" onClick={() => void signOut('keep').catch(() => setError('Chưa đăng xuất được.'))}>Đăng xuất và giữ lại</button>
+        <button className="quiet" onClick={() => setLogoutPrompt(false)}>Quay lại</button>
+      </div>
+    </section>}
+    {accountNotice && <p className="offline" role="status">{accountNotice}</p>}
     {offline && <p className="offline" role="status">Đang ngoại tuyến. Bài mới sẽ lưu trên thiết bị và đồng bộ khi có mạng.</p>}
     {syncConflict && <p className="offline" role="status">Có bài thay đổi trên thiết bị khác. Bản trên máy chủ được giữ lại. Bài sửa ngoại tuyến được lưu riêng để bạn đối chiếu.</p>}
     {error && <ErrorNotice retry={() => { setError(''); setLoading(true); setReload(count => count + 1) }}>{error}</ErrorNotice>}
@@ -171,7 +210,11 @@ function Workspace({ owner, exit }: { owner: string; exit: () => void }) {
           tab === 'home' ? <Home saving={pendingTrackerWrites > 0} today={today} tracker={tracker} saveDay={updateDay} update={patch => { void updateDay(patch).catch(() => setError('Chưa thể lưu thông tin theo dõi.')) }} entries={active} edit={entry => { void open(entry) }} profile={() => navigate('profile')} metrics={() => setMetric(true)} /> :
           tab === 'calendar' ? <Archive entries={entries} today={today} tracker={tracker} initialDate={calendarDate} edit={(entry, day) => { void open(entry, day) }} restore={entry => persist({ ...entry, deleted_at: null, updated_at: new Date().toISOString() }, entry)} /> :
           tab === 'insights' ? <Insights entries={active} tracker={tracker} today={today} open={entry => { void open(entry) }} choose={day => { setCalendarDate(day); navigate('calendar') }} /> :
-          <Profile englishEntry={englishEntry} importEntry={persist} today={today} entries={active} open={entry => { void open(entry) }} tracker={tracker} save={saveTracker} signOut={signOut} local={owner === localOwner} clear={async () => { await clearOwner(owner); trackerRef.current = emptyTracker; setTracker(emptyTracker); if (owner === localOwner) setEntries([]) }} />}
+          <Profile owner={owner} allEntries={entries} restoreAccount={async records => {
+            const restored = await importAccountBackup(owner, records)
+            trackerRef.current = restored
+            setTracker(restored)
+          }} englishEntry={englishEntry} importEntry={persist} today={today} entries={active} open={entry => { void open(entry) }} tracker={tracker} save={saveTracker} signOut={signOut} local={owner === localOwner} clear={async () => { await clearOwner(owner); trackerRef.current = emptyTracker; setTracker(emptyTracker); if (owner === localOwner) setEntries([]) }} />}
         <nav className="bottom-nav" aria-label="Điều hướng chính">
           {nav.map(({ id, label, icon: Icon }, index) => <div className="nav-item" key={id}>
             {index === 2 && <button className="nav-add" aria-label="Thêm ghi chép" onClick={() => setQuick(value => !value)}><Plus size={30} /></button>}

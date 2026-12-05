@@ -189,3 +189,22 @@ test('xem lại và đưa bản cũ vào bản nháp trước khi lưu', async (
   await page.getByRole('button', { name: 'Mở bài' }).click()
   await expect(body).toHaveValue('Nội dung cũ.')
 })
+
+test('sao lưu ZIP và nhập lại hai lần không nhân bản bài', async ({ page }) => {
+  await page.getByRole('button', { name: 'Thêm bài', exact: true }).click()
+  await page.getByRole('textbox', { name: 'Tiêu đề', exact: true }).fill('Bản sao ZIP')
+  await page.getByRole('button', { name: 'Lưu bài', exact: true }).click()
+  await page.getByRole('button', { name: 'Cá nhân', exact: true }).click()
+  const download = page.waitForEvent('download')
+  await page.getByRole('button', { name: 'Sao lưu ngay' }).click()
+  const file = await (await download).path()
+  expect(file).toBeTruthy()
+  const input = page.getByLabel('Nhập bản sao ZIP')
+  for (let repeat = 0; repeat < 2; repeat++) {
+    page.once('dialog', dialog => dialog.accept())
+    await input.setInputFiles(file!)
+    await expect(page.getByText('Đã nhập 0 bài từ ZIP')).toBeVisible()
+  }
+  await page.getByRole('button', { name: 'Lịch', exact: true }).click()
+  await expect(page.getByText('Bản sao ZIP', { exact: true })).toHaveCount(1)
+})

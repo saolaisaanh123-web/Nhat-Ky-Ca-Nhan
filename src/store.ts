@@ -1,6 +1,8 @@
 import { openDB } from 'idb'
 import { createClient } from '@supabase/supabase-js'
+import { compareStamps, dataBlob, decodeRecord, encodeRecord, recordChanges, trackerFromRecords, trackerRecords, type AccountRecord } from './accountData'
 import type { Draft, Entry, EntryRevision, Tracker } from './model'
+import { emptyTracker } from './model'
 
 function configureSupabase() {
   const url = import.meta.env.VITE_SUPABASE_URL?.trim()
@@ -176,7 +178,7 @@ async function pushEntry(owner: string, entry: Entry, previous?: Entry) {
   const client = supabase!
   const uploaded = entry.image?.startsWith('data:') ? owner + '/' + entry.id + '/' + crypto.randomUUID() : null
   if (uploaded && entry.image) {
-    const blob = await (await fetch(entry.image)).blob()
+    const blob = dataBlob(entry.image)
     const { error } = await client.storage.from('entry-images').upload(uploaded, blob)
     if (error) throw error
   }
@@ -213,4 +215,207 @@ export function readImage(file: File): Promise<string> {
 export async function clearOwner(owner: string) {
   const database = await db()
   await database.delete('records', IDBKeyRange.bound(owner + ':', owner + ':\uffff'))
+}
+
+const accountPrefix = (owner: string) => owner + ':account:'
+const pendingAccountPrefix = (owner: string) => owner + ':account-outbox:'
+const importedAccountKey = (owner: string) => owner + ':account-initialized'
+const legacyStamp = '1970-01-01T00:00:00.000Z'
+type PendingAccountRecord = AccountRecord & { baseStamp?: string | null }
+
+export async function initializeAccount(owner: string) {
+  if (!supabase || owner === localOwner) return
+  const transaction = (await db()).transaction('records', 'readwrite')
+  const bucket = transaction.store
+  if (await bucket.get(importedAccountKey(owner))) { await transaction.done; return }
+  const tracker: Tracker | undefined = await bucket.get(owner + ':tracker')
+  const drafts = owner + ':draft:'
+  const records = tracker ? trackerRecords(tracker) : []
+  for await (const cursor of bucket.iterate(IDBKeyRange.bound(drafts, drafts + '\uffff'))) {
+    records.push({ record_key: 'draft:' + String(cursor.key).slice(drafts.length), payload: cursor.value, updated_at: legacyStamp })
+  }
+  for (const record of records) {
+    await bucket.put(record, accountPrefix(owner) + record.record_key)
+    await bucket.put(record, pendingAccountPrefix(owner) + record.record_key)
+  }
+  await bucket.put(true, importedAccountKey(owner))
+  await transaction.done
+}
+
+export async function saveTrackerData(owner: string, previous: Tracker, next: Tracker) {
+  if (!supabase || owner === localOwner) return write(owner + ':tracker', next)
+  await initializeAccount(owner)
+  const tx = (await db()).transaction('records', 'readwrite')
+  for (const record of recordChanges(previous, next, new Date().toISOString())) {
+    const key = accountPrefix(owner) + record.record_key
+    const old: AccountRecord | undefined = await tx.store.get(key)
+    if (old && compareStamps(record.updated_at, old.updated_at) <= 0)
+      record.updated_at = new Date(Date.parse(old.updated_at) + 1).toISOString()
+    await tx.store.put(record, key)
+    const pendingKey = pendingAccountPrefix(owner) + record.record_key
+    const pending: PendingAccountRecord | undefined = await tx.store.get(pendingKey)
+    await tx.store.put({ ...record, baseStamp: pending ? pending.baseStamp : old?.updated_at ?? null }, pendingKey)
+  }
+  const prefix = accountPrefix(owner)
+  const materialized = trackerFromRecords(await tx.store.getAll(IDBKeyRange.bound(prefix, prefix + '\uffff')))
+  await tx.store.put(materialized, owner + ':tracker')
+  await tx.done
+}
+
+export async function saveDraftData(owner: string, day: string, id: string | undefined, payload: Draft | null) {
+  const key = draftKey(owner, day, id)
+  if (!supabase || owner === localOwner) return payload ? write(key, payload) : discard(key)
+  await initializeAccount(owner)
+  const record_key = 'draft:' + (id ?? day)
+  const tx = (await db()).transaction('records', 'readwrite')
+  const accountKey = accountPrefix(owner) + record_key
+  const previous: AccountRecord | undefined = await tx.store.get(accountKey)
+  const record = { record_key, payload, updated_at: new Date(Math.max(Date.now(), previous ? Date.parse(previous.updated_at) + 1 : 0)).toISOString() }
+  await tx.store.put(record, accountKey)
+  const pendingKey = pendingAccountPrefix(owner) + record_key
+  const pending: PendingAccountRecord | undefined = await tx.store.get(pendingKey)
+  await tx.store.put({ ...record, baseStamp: pending ? pending.baseStamp : previous?.updated_at ?? null }, pendingKey)
+  if (payload) await tx.store.put(payload, key)
+  else await tx.store.delete(key)
+  await tx.done
+}
+
+export async function pendingAccountData(owner: string) {
+  return (await recordsFor<AccountRecord>(pendingAccountPrefix(owner))).length > 0
+}
+
+function validRecordKey(key: string) {
+  return /^(setting:[A-Za-z][A-Za-z0-9_]{0,63}|day:\d{4}-\d{2}-\d{2}|(?:draft|note):[a-z0-9-]{1,80})$/.test(key)
+}
+
+export async function syncAccount(owner: string) {
+  if (!supabase || owner === localOwner) return 0
+  await initializeAccount(owner)
+  if (!navigator.onLine) return 0
+  const client = supabase
+  const sync = async () => {
+    let conflicts = 0
+    const sent = await recordsFor<PendingAccountRecord>(pendingAccountPrefix(owner))
+    for (const record of sent) {
+      if (!validRecordKey(record.record_key)) continue
+      const remoteBefore = await client.from('account_records').select('record_key,payload,updated_at')
+        .eq('user_id', owner).eq('record_key', record.record_key).maybeSingle()
+      if (remoteBefore.error) throw remoteBefore.error
+      const serverCopy = remoteBefore.data as AccountRecord | null
+      const { payload } = await encodeRecord(record)
+      const { data, error } = await client.rpc('merge_account_record', {
+        key: record.record_key, value: payload, stamp: record.updated_at,
+      }).single()
+      if (error) throw error
+      const winner = await decodeRecord(data as AccountRecord)
+      const serverLost = serverCopy && compareStamps(winner.updated_at, serverCopy.updated_at) > 0 &&
+        (!record.baseStamp || compareStamps(serverCopy.updated_at, record.baseStamp) > 0)
+      const prior = serverLost ? await decodeRecord(serverCopy) : null
+      const tx = (await db()).transaction('records', 'readwrite')
+      const outboxKey = pendingAccountPrefix(owner) + record.record_key
+      const pending: PendingAccountRecord | undefined = await tx.store.get(outboxKey)
+      if (prior) {
+        conflicts++
+        await tx.store.put(prior, owner + ':sync-conflict:' + prior.record_key + ':' + prior.updated_at)
+      }
+      if (pending?.updated_at === record.updated_at) {
+        if (compareStamps(winner.updated_at, record.updated_at) > 0) {
+          conflicts++
+          await tx.store.put(record, owner + ':sync-conflict:' + record.record_key + ':' + record.updated_at)
+        }
+        await tx.store.put(winner, accountPrefix(owner) + winner.record_key)
+        await tx.store.delete(outboxKey)
+      } else if (pending && compareStamps(winner.updated_at, record.updated_at) === 0) {
+        await tx.store.put({ ...pending, baseStamp: winner.updated_at }, outboxKey)
+      }
+      await tx.done
+    }
+    const received: AccountRecord[] = []
+    for (let offset = 0; ; offset += 100) {
+      const { data, error } = await client.from('account_records').select('record_key,payload,updated_at')
+        .eq('user_id', owner).order('record_key').range(offset, offset + 99)
+      if (error) throw error
+      for (const record of data) if (validRecordKey(record.record_key)) received.push(await decodeRecord(record))
+      if (data.length < 100) break
+    }
+    const tx = (await db()).transaction('records', 'readwrite')
+    const prefix = accountPrefix(owner)
+    for (const remote of received) {
+      const key = prefix + remote.record_key
+      const local: AccountRecord | undefined = await tx.store.get(key)
+      if (!local || compareStamps(remote.updated_at, local.updated_at) > 0) {
+        if (local && local.payload !== null) {
+          conflicts++
+          await tx.store.put(local, owner + ':sync-conflict:' + local.record_key + ':' + local.updated_at)
+        }
+        await tx.store.put(remote, key)
+      }
+    }
+    const records: AccountRecord[] = await tx.store.getAll(IDBKeyRange.bound(prefix, prefix + '\uffff'))
+    for (const record of records) {
+      if (!record.record_key.startsWith('draft:')) continue
+      const draft = owner + ':' + record.record_key
+      if (record.payload === null) await tx.store.delete(draft)
+      else await tx.store.put(record.payload, draft)
+    }
+    await tx.store.put(trackerFromRecords(records), owner + ':tracker')
+    await tx.done
+    return conflicts
+  }
+  return 'locks' in navigator ? navigator.locks.request('the-archive-account:' + owner, sync) : sync()
+}
+
+export async function accountBackup(owner: string) {
+  await initializeAccount(owner)
+  const bucket = (await db()).transaction('records').store
+  const records: AccountRecord[] = []
+  const cloud = supabase && owner !== localOwner
+  if (!cloud) {
+    const tracker: Tracker | undefined = await bucket.get(owner + ':tracker')
+    if (tracker) records.push(...trackerRecords(tracker))
+  }
+  for (const prefix of [cloud ? accountPrefix(owner) : owner + ':draft:', owner + ':sync-conflict:', owner + ':revisions:']) {
+    for await (const cursor of bucket.iterate(IDBKeyRange.bound(prefix, prefix + '\uffff'))) {
+      if (prefix === accountPrefix(owner)) records.push(cursor.value)
+      else {
+        const record_key = String(cursor.key).slice(owner.length + 1)
+        records.push({ record_key, payload: cursor.value, updated_at: legacyStamp })
+      }
+    }
+  }
+  return records
+}
+
+export async function importAccountBackup(owner: string, records: AccountRecord[]) {
+  await initializeAccount(owner)
+  const tx = (await db()).transaction('records', 'readwrite')
+  const cloud = supabase && owner !== localOwner
+  const prefix = accountPrefix(owner)
+  const known: AccountRecord[] = cloud
+    ? await tx.store.getAll(IDBKeyRange.bound(prefix, prefix + '\uffff'))
+    : trackerRecords((await tx.store.get(owner + ':tracker')) ?? emptyTracker)
+      .filter(record => record.payload !== '' && (!Array.isArray(record.payload) || record.payload.length))
+  const merged = new Map(known.map(record => [record.record_key, record]))
+  for (const record of records) {
+    if (record.record_key.startsWith('revisions:') || record.record_key.startsWith('sync-conflict:')) {
+      const key = owner + ':' + record.record_key
+      if (!(await tx.store.get(key))) await tx.store.put(record.payload, key)
+      continue
+    }
+    if (!validRecordKey(record.record_key) || merged.has(record.record_key)) continue
+    if (record.record_key.startsWith('draft:')) {
+      const key = owner + ':' + record.record_key
+      if (await tx.store.get(key)) continue
+      if (record.payload !== null) await tx.store.put(record.payload, key)
+    }
+    merged.set(record.record_key, record)
+    if (cloud) {
+      await tx.store.put(record, prefix + record.record_key)
+      await tx.store.put(record, pendingAccountPrefix(owner) + record.record_key)
+    }
+  }
+  const tracker = trackerFromRecords([...merged.values()])
+  await tx.store.put(tracker, owner + ':tracker')
+  await tx.done
+  return tracker
 }
