@@ -91,7 +91,7 @@ select to_regclass('public.habits') as habits,
 ### Giai đoạn 3 trên Supabase
 
 1. Xuất ZIP. Chạy `supabase/migrations/20261205020000_trash_cleanup.sql` trong **SQL Editor → New query → Primary Database**, hoặc dùng CLI nếu dự án đã được liên kết và quản lý migration qua CLI.
-2. Mở **Authentication → Sign In / Providers** và kiểm tra **Allow new users to sign up** đang tắt. Dùng tài khoản đã tạo trước để thử đăng nhập. Cấu hình local tắt đăng ký riêng với dự án online.
+2. Mở **Authentication → Sign In / Providers** và kiểm tra **Allow new users to sign up** đang tắt và provider **Email** đang bật. Dùng tài khoản đã tạo trước để thử đăng nhập. Cấu hình local tắt đăng ký riêng với dự án online.
 3. Tạo một chuỗi ngẫu nhiên ít nhất 32 ký tự. Trong **Edge Functions → Secrets**, lưu chuỗi đó với tên `TRASH_CLEANUP_SECRET`. Trong **Vault**, lưu chính chuỗi đó dưới tên `archive_trash_cleanup_secret`, và lưu Project URL dưới tên `archive_project_url`. Giữ giá trị riêng tư.
 4. Triển khai function `trash-cleanup` từ `supabase/functions/trash-cleanup/index.ts`. Với CLI đã liên kết, chạy `supabase functions deploy trash-cleanup --no-verify-jwt`. Nếu tạo tại Dashboard, đặt tên đúng, dán nội dung file và tắt **Verify JWT**. Function tự xác thực bằng secret ở bước 3.
 5. Chạy `supabase/ops/schedule-trash-cleanup.sql` trong Primary Database. Tác vụ chạy phút 17 mỗi giờ theo UTC và xử lý tối đa 100 bài cùng 100 tệp mỗi lượt. Kiểm tra Cron và Edge Function Logs sau lần chạy đầu. Để kiểm tra cấu hình trong SQL Editor, chạy `select jobname, schedule, active from cron.job where jobname = 'archive-trash-cleanup';`.
