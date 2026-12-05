@@ -61,9 +61,15 @@ export async function entriesFor(owner: string): Promise<Entry[]> {
   if (!supabase || owner === localOwner) {
     entries = await recordsFor<Entry>(owner + ':entry:')
   } else if (navigator.onLine) {
-    const { data, error } = await supabase.from('entries').select(entryFields).eq('user_id', owner)
-    if (error) throw error
-    entries = data
+    entries = []
+    const pageSize = 500
+    for (let offset = 0; ; offset += pageSize) {
+      const { data, error } = await supabase.from('entries').select(entryFields)
+        .eq('user_id', owner).order('id').range(offset, offset + pageSize - 1)
+      if (error) throw error
+      entries.push(...data)
+      if (data.length < pageSize) break
+    }
     await write(cachedEntries(owner), entries)
   } else {
     entries = (await read<Entry[]>(cachedEntries(owner))) ?? []
@@ -97,14 +103,14 @@ export async function syncEntries(owner: string) {
       if (!matches) {
         const expected = baseVersion === null ? !current : !!current && Date.parse(current.updated_at) === Date.parse(baseVersion)
         if (expected) {
-          await pushEntry(owner, entry, current ?? undefined, true)
+          await pushEntry(owner, entry, current ?? undefined)
         } else {
           conflicts++
           if (!entry.deleted_at) {
             const copyId = conflictId(entry.id, entry.updated_at)
             const { data: copy, error: lookupError } = await client.from('entries').select('id').eq('user_id', owner).eq('id', copyId).maybeSingle()
             if (lookupError) throw lookupError
-            if (!copy) await pushEntry(owner, { ...entry, id: copyId, title: (entry.title || 'Không có tiêu đề').slice(0, 127) + ' (bản ngoại tuyến)' }, undefined, true)
+            if (!copy) await pushEntry(owner, { ...entry, id: copyId, title: (entry.title || 'Không có tiêu đề').slice(0, 127) + ' (bản ngoại tuyến)' })
           }
         }
       }
@@ -136,12 +142,21 @@ export async function saveEntry(owner: string, entry: Entry, previous?: Entry) {
   }
   if (!navigator.onLine || await read(outboxPrefix(owner) + entry.id)) return queueEntry(owner, entry, previous)
   const result = await pushEntry(owner, entry, previous)
-  const cached = (await read<Entry[]>(cachedEntries(owner))) ?? []
-  await write(cachedEntries(owner), [result, ...cached.filter(value => value.id !== entry.id)])
+  const database = await db()
+  const transaction = database.transaction('records', 'readwrite')
+  const cached: Entry[] = (await transaction.store.get(cachedEntries(owner))) ?? []
+  await transaction.store.put([result, ...cached.filter(value => value.id !== entry.id)], cachedEntries(owner))
+  await transaction.done
   return result
 }
 
-async function pushEntry(owner: string, entry: Entry, previous?: Entry, checkVersion = false) {
+export class EntryConflict extends Error {
+  constructor() {
+    super('Bài này đã thay đổi trên thiết bị khác. Nội dung đang sửa vẫn có thể lưu làm bản nháp.')
+  }
+}
+
+async function pushEntry(owner: string, entry: Entry, previous?: Entry) {
   const client = supabase!
   const uploaded = entry.image?.startsWith('data:') ? owner + '/' + entry.id + '/' + crypto.randomUUID() : null
   if (uploaded && entry.image) {
@@ -151,11 +166,12 @@ async function pushEntry(owner: string, entry: Entry, previous?: Entry, checkVer
   }
   const result = { ...entry, image: uploaded ?? entry.image }
   const row = { ...result, user_id: owner }
-  const response = !checkVersion ? await client.from('entries').upsert(row) : previous
-    ? await client.from('entries').update(row).eq('id', entry.id).eq('user_id', owner).eq('updated_at', previous.updated_at).select('id').single()
+  const response = previous
+    ? await client.from('entries').update(row).eq('id', entry.id).eq('user_id', owner).eq('updated_at', previous.updated_at).select('id').maybeSingle()
     : await client.from('entries').insert(row)
-  if (response.error) {
-    if (uploaded) await client.storage.from('entry-images').remove([uploaded])
+  if (response.error || (previous && !response.data)) {
+    if (uploaded && response.status > 0) await client.storage.from('entry-images').remove([uploaded])
+    if (!response.error || response.error.code === '23505') throw new EntryConflict()
     throw response.error
   }
   return result

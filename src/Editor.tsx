@@ -2,13 +2,13 @@ import { useEffect, useRef, useState } from 'react'
 import Markdown from 'react-markdown'
 import { ImagePlus, Save, Trash2, X } from 'lucide-react'
 import { displayDate, type Draft, type Entry } from './model'
-import { draftKey, imageUrl, readImage, write } from './store'
+import { EntryConflict, draftKey, imageUrl, readImage, write } from './store'
 
 export function ErrorNotice({ children, retry }: { children: string; retry?: () => void }) {
   return <p className="error" role="alert">{children}{retry && <button className="quiet" onClick={retry}>Thử lại</button>}</p>
 }
 
-export default function Editor({ owner, day, existing, initial, onSave, onTrash, onClose }: {
+export default function Editor({ owner, day, existing, initial, onSave, onTrash, onClose, onEnglish }: {
   owner: string
   day: string
   existing?: Entry
@@ -16,6 +16,7 @@ export default function Editor({ owner, day, existing, initial, onSave, onTrash,
   onSave: (draft: Draft) => Promise<void>
   onTrash: () => Promise<void>
   onClose: () => void
+  onEnglish: () => void
 }) {
   const [draft, setDraft] = useState(initial)
   const [showPreview, setShowPreview] = useState(false)
@@ -61,7 +62,7 @@ export default function Editor({ owner, day, existing, initial, onSave, onTrash,
   async function perform(action: () => Promise<void>, failure: string) {
     setBusy(true)
     setError('')
-    try { await action() } catch { setError(failure) } finally { setBusy(false) }
+    try { await action() } catch (reason) { setError(reason instanceof EntryConflict ? reason.message : failure) } finally { setBusy(false) }
   }
   return <main id="content" className="subpage">
     <div className="page-head"><div><p>{displayDate(day)}</p><h1>{existing ? 'Sửa bài viết' : 'Viết nhật ký'}</h1></div><button className="icon-button" aria-label="Đóng trình viết" disabled={busy} onClick={() => void perform(async () => { if (dirty) await write(key, draft); onClose() }, 'Chưa thể lưu bản nháp. Hãy thử lại.') }><X /></button></div>
@@ -82,6 +83,10 @@ export default function Editor({ owner, day, existing, initial, onSave, onTrash,
       {error && <ErrorNotice>{error}</ErrorNotice>}
       <p className="status" role="status">{status}</p>
       <div className="actions">
+        {existing && <button type="button" className="quiet" disabled={busy} onClick={() => void perform(async () => {
+          if (dirty) await write(key, draft)
+          onEnglish()
+        }, 'Chưa thể lưu bản nháp. Hãy thử lại.')}>Bản tiếng Anh của bài đã lưu</button>}
         <button className="primary" disabled={busy || !draft.title.trim() && !draft.body.trim() && !draft.image}><Save size={17} /> Lưu bài</button>
         {existing && <button type="button" className="quiet" disabled={busy} onClick={() => { if (window.confirm('Chuyển bài vào thùng rác? Bạn có thể khôi phục trong 30 ngày.')) void perform(onTrash, 'Chưa thể chuyển bài vào thùng rác.') }}><Trash2 size={17} /> Chuyển vào thùng rác</button>}
       </div>

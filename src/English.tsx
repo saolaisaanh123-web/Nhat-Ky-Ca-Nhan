@@ -7,10 +7,12 @@ import { supabase } from './store'
 const empty: EnglishData = { words: [], translations: [] }
 const levels = ['A2', 'B1', 'B2', 'C1']
 
-export function English({ entries, data = empty, save }: {
-  entries: Entry[]; data?: EnglishData; save: (next: EnglishData) => Promise<void>
+export function English({ entries, data = empty, initialEntry = '', save }: {
+  entries: Entry[]; data?: EnglishData; initialEntry?: string; save: (next: EnglishData) => Promise<void>
 }) {
-  const [entryId, setEntryId] = useState('')
+  const [entryId, setEntryId] = useState(initialEntry)
+  const [reading, setReading] = useState<'vi' | 'en' | 'both'>('both')
+  const [rate, setRate] = useState(1)
   const [level, setLevel] = useState('B1')
   const [transcript, setTranscript] = useState('')
   const [practice, setPractice] = useState(data.practice ?? '')
@@ -33,6 +35,7 @@ export function English({ entries, data = empty, save }: {
     speechSynthesis.cancel()
     const utterance = new SpeechSynthesisUtterance(text)
     utterance.lang = 'en-US'
+    utterance.rate = rate
     speechSynthesis.speak(utterance)
   }
   async function saveTranslation(text: string) {
@@ -53,7 +56,7 @@ export function English({ entries, data = empty, save }: {
   async function review(word: Word, remembered: boolean) {
     await save({ ...data, words: data.words.map(value => value.id === word.id ? reviewWord(word, remembered) : value) })
   }
-  return <section className="paper form">
+  return <section className="paper form" id="english-journal">
     <h2>Nhật ký tiếng Anh</h2>
     {error && <ErrorNotice>{error}</ErrorNotice>}
     {status && <p role="status">{status}</p>}
@@ -62,12 +65,21 @@ export function English({ entries, data = empty, save }: {
     </select></label>
     {entry && <>
       <label>Trình độ<select value={level} onChange={event => { setLevel(event.target.value); setTranscript('') }}>{levels.map(value => <option key={value}>{value}</option>)}</select></label>
-      <div className="bilingual"><p lang="vi">{entry.body}</p>{translation && <p lang="en">{translation.text}</p>}</div>
+      <div className="actions" aria-label="Chế độ đọc">
+        {([['vi', 'Tiếng Việt'], ['en', 'Tiếng Anh'], ['both', 'Song ngữ']] as const).map(([value, label]) =>
+          <button key={value} className="quiet" aria-pressed={reading === value} onClick={() => setReading(value)}>{label}</button>)}
+      </div>
+      <div className={reading === 'both' && translation ? 'bilingual' : 'preserve-lines'}>
+        {reading !== 'en' && <p lang="vi">{entry.body}</p>}
+        {reading !== 'vi' && (translation ? <p lang="en">{translation.text}</p> : <p>Chưa có bản tiếng Anh cho phiên bản và trình độ này.</p>)}
+      </div>
       {!translation && data.translations.some(item => item.id === entry.id && item.level === level) && <p>Bản tiếng Anh trước đó thuộc phiên bản cũ của bài.</p>}
       <label>Bản tiếng Anh<textarea value={transcript} rows={3} maxLength={20000} onChange={event => setTranscript(event.target.value)} /></label>
       <div className="actions">
         <button className="quiet" type="button" disabled={busy || !transcript.trim()} onClick={() => void perform(() => saveTranslation(transcript))}>Lưu bản tiếng Anh</button>
-        {canSpeak && translation && <><button className="quiet" type="button" onClick={() => speak(translation.text)}>Nghe bản tiếng Anh</button><button className="quiet" type="button" onClick={() => speechSynthesis.cancel()}>Dừng đọc</button></>}
+        {canSpeak && translation && <><label>Tốc độ đọc<select value={rate} onChange={event => setRate(Number(event.target.value))}>
+          <option value={0.75}>Chậm</option><option value={1}>Bình thường</option><option value={1.25}>Nhanh</option>
+        </select></label><button className="quiet" type="button" onClick={() => speak(translation.text)}>Nghe bản tiếng Anh</button><button className="quiet" type="button" onClick={() => speechSynthesis.cancel()}>Dừng đọc</button></>}
         {data.ai && aiAvailable && <><button className="quiet" disabled={busy || !entry.body.trim()} type="button" onClick={() => void perform(() => requestAI('translate', entry.body))}>Dịch với AI</button>
           {translation && <><button className="quiet" disabled={busy} type="button" onClick={() => void perform(() => requestAI('grammar', translation.text))}>Giải thích ngữ pháp</button>
             <button className="quiet" disabled={busy} type="button" onClick={() => void perform(() => requestAI('vocabulary', translation.text))}>Gợi ý từ vựng</button></>}

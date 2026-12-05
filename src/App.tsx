@@ -56,6 +56,7 @@ function Workspace({ owner, exit }: { owner: string; exit: () => void }) {
   const [today, setToday] = useState(dateKey)
   const [syncConflict, setSyncConflict] = useState(false)
   const [calendarDate, setCalendarDate] = useState('')
+  const [englishEntry, setEnglishEntry] = useState('')
   const [quick, setQuick] = useState(false)
   useEffect(() => {
     const update = () => { setOffline(!navigator.onLine); setToday(dateKey()) }
@@ -139,10 +140,11 @@ function Workspace({ owner, exit }: { owner: string; exit: () => void }) {
     const current = trackerRef.current
     return saveTracker({ ...current, days: { ...current.days, [today]: { ...current.days[today], ...patch } } })
   }
-  function navigate(next: Tab) { setTab(next); setMetric(false); setQuick(false); window.scrollTo(0, 0) }
+  function navigate(next: Tab) { setEnglishEntry(''); setTab(next); setMetric(false); setQuick(false); window.scrollTo(0, 0) }
   async function signOut() {
     if (supabase) {
       if (await hasPendingEntries(owner)) throw new Error('Còn bài chưa đồng bộ. Kết nối mạng và thử lại trước khi đăng xuất.')
+      if (!window.confirm('Đăng xuất sẽ xóa bản nháp, ghi nhanh, ký ức, bản tiếng Anh và dữ liệu theo dõi lưu trên trình duyệt này. Bài đã đồng bộ vẫn nằm trong tài khoản. Bạn muốn đăng xuất?')) return
       const { error } = await supabase.auth.signOut({ scope: 'local' })
       if (error) throw error
       await clearOwner(owner)
@@ -156,7 +158,11 @@ function Workspace({ owner, exit }: { owner: string; exit: () => void }) {
     {syncConflict && <p className="offline" role="status">Có bài thay đổi trên thiết bị khác. Bản trên máy chủ được giữ lại. Bài sửa ngoại tuyến được lưu riêng để bạn đối chiếu.</p>}
     {error && <ErrorNotice retry={() => { setError(''); setLoading(true); setReload(count => count + 1) }}>{error}</ErrorNotice>}
     {loading || opening ? <main id="content" className="subpage" aria-busy="true"><p role="status">Đang tải…</p><div className="skeleton" /><div className="skeleton" /></main> : editing ?
-      <Editor owner={owner} day={editing.day} existing={editing.entry} initial={editing.initial} onSave={finishEditor} onTrash={() => finishEditor()} onClose={() => setEditing(undefined)} /> :
+      <Editor owner={owner} day={editing.day} existing={editing.entry} initial={editing.initial} onSave={finishEditor} onTrash={() => finishEditor()} onClose={() => setEditing(undefined)} onEnglish={() => {
+        navigate('profile')
+        setEnglishEntry(editing.id)
+        setEditing(undefined)
+      }} /> :
       <>
         {quick ? <main id="content" className="subpage">
           <div className="actions"><button className="primary" onClick={() => void open()}>Viết nhật ký</button><button className="quiet" onClick={() => setQuick(false)}>Đóng</button></div>
@@ -165,7 +171,7 @@ function Workspace({ owner, exit }: { owner: string; exit: () => void }) {
           tab === 'home' ? <Home saving={pendingTrackerWrites > 0} today={today} tracker={tracker} saveDay={updateDay} update={patch => { void updateDay(patch).catch(() => setError('Chưa thể lưu thông tin theo dõi.')) }} entries={active} edit={entry => { void open(entry) }} profile={() => navigate('profile')} metrics={() => setMetric(true)} /> :
           tab === 'calendar' ? <Archive entries={entries} today={today} tracker={tracker} initialDate={calendarDate} edit={(entry, day) => { void open(entry, day) }} restore={entry => persist({ ...entry, deleted_at: null, updated_at: new Date().toISOString() }, entry)} /> :
           tab === 'insights' ? <Insights entries={active} tracker={tracker} today={today} open={entry => { void open(entry) }} choose={day => { setCalendarDate(day); navigate('calendar') }} /> :
-          <Profile importEntry={persist} today={today} entries={active} open={entry => { void open(entry) }} tracker={tracker} save={saveTracker} signOut={signOut} local={owner === localOwner} clear={async () => { await clearOwner(owner); trackerRef.current = emptyTracker; setTracker(emptyTracker); if (owner === localOwner) setEntries([]) }} />}
+          <Profile englishEntry={englishEntry} importEntry={persist} today={today} entries={active} open={entry => { void open(entry) }} tracker={tracker} save={saveTracker} signOut={signOut} local={owner === localOwner} clear={async () => { await clearOwner(owner); trackerRef.current = emptyTracker; setTracker(emptyTracker); if (owner === localOwner) setEntries([]) }} />}
         <nav className="bottom-nav" aria-label="Điều hướng chính">
           {nav.map(({ id, label, icon: Icon }, index) => <div className="nav-item" key={id}>
             {index === 2 && <button className="nav-add" aria-label="Thêm ghi chép" onClick={() => setQuick(value => !value)}><Plus size={30} /></button>}

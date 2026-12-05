@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { CalendarDays, ChartNoAxesColumn, ImagePlus, Plus, Trash2 } from 'lucide-react'
 import { dateKey, displayDate, entryTags, moods, normalize, stickerSlots, visibleEntries, type Day, type Entry, type Tracker } from './model'
 import { ErrorNotice } from './Editor'
@@ -77,9 +77,12 @@ export function Insights({ tracker, entries, today, choose, open }: { tracker: T
     <YearPixels days={tracker.days} today={today} choose={choose} /></main>
 }
 
-export function Profile({ tracker, save, signOut, local, clear, today, entries, open, importEntry }: {
-  tracker: Tracker; save: (value: Tracker) => Promise<void>; signOut: () => Promise<void>; local: boolean; clear: () => Promise<void>; today: string; entries: Entry[]; open: (entry: Entry) => void; importEntry: (entry: Entry) => Promise<void>
+export function Profile({ tracker, save, signOut, local, clear, today, entries, open, importEntry, englishEntry }: {
+  tracker: Tracker; save: (value: Tracker) => Promise<void>; signOut: () => Promise<void>; local: boolean; clear: () => Promise<void>; today: string; entries: Entry[]; open: (entry: Entry) => void; importEntry: (entry: Entry) => Promise<void>; englishEntry: string
 }) {
+  useEffect(() => {
+    if (englishEntry) document.getElementById('english-journal')?.scrollIntoView()
+  }, [englishEntry])
   const [goal, setGoal] = useState(String(tracker.goal))
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -136,7 +139,7 @@ export function Profile({ tracker, save, signOut, local, clear, today, entries, 
     </section>
     <Habits habits={tracker.habits} save={habits => save({ ...tracker, habits })} />
     <Memories today={today} entries={entries} records={tracker.memories ?? []} save={memories => save({ ...tracker, memories })} open={open} />
-    <English entries={entries} data={tracker.english} save={english => save({ ...tracker, english })} />
+    <English initialEntry={englishEntry} entries={entries} data={tracker.english} save={english => save({ ...tracker, english })} />
     <Backup entries={entries} restore={importEntry} />
     <section className="paper form"><h2>Dữ liệu cá nhân</h2><p>{local ? 'Bạn đang dùng chế độ trên thiết bị. Nhật ký chỉ có trong trình duyệt này.' : 'Nhật ký đã lưu thuộc tài khoản Supabase của bạn.'}</p>
       <div className="actions"><button className="quiet" disabled={busy} onClick={() => { if (confirm('Xóa vĩnh viễn dữ liệu trên thiết bị này?')) void perform(async () => { await clear(); setGoal('8') }) }}>Xóa dữ liệu trên thiết bị</button><button className="quiet" disabled={busy} onClick={() => void perform(signOut)}>{local ? 'Thoát chế độ thiết bị' : 'Đăng xuất'}</button></div>
