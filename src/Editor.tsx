@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import Markdown from 'react-markdown'
 import { ImagePlus, Save, Trash2, X } from 'lucide-react'
 import { displayDate, type Draft, type Entry, type EntryRevision } from './model'
-import { EntryConflict, draftKey, entryHistory, imageUrl, readImage, write } from './store'
+import { EntryConflict, entryHistory, imageUrl, readImage, saveDraftData } from './store'
 
 export function ErrorNotice({ children, retry }: { children: string; retry?: () => void }) {
   return <p className="error" role="alert">{children}{retry && <button className="quiet" onClick={retry}>Thử lại</button>}</p>
@@ -39,14 +39,13 @@ export default function Editor({ owner, day, existing, initial, onSave, onTrash,
   const [error, setError] = useState('')
   const [preview, setPreview] = useState('')
   const [busy, setBusy] = useState(false)
-  const key = draftKey(owner, day, existing?.id)
   useEffect(() => {
     if (!dirty || busy) return
     const timer = window.setTimeout(() => {
-      void write(key, draft).then(() => setStatus('Đã lưu bản nháp trên thiết bị'), () => setError('Không thể lưu bản nháp trên thiết bị.'))
+      void saveDraftData(owner, day, originalId, draft).then(() => setStatus('Đã lưu bản nháp trên thiết bị'), () => setError('Không thể lưu bản nháp trên thiết bị.'))
     }, 450)
     return () => window.clearTimeout(timer)
-  }, [key, draft, dirty, busy])
+  }, [owner, day, originalId, draft, dirty, busy])
   useEffect(() => {
     if (!draft.image) return
     let active = true
@@ -78,7 +77,7 @@ export default function Editor({ owner, day, existing, initial, onSave, onTrash,
     try { await action() } catch (reason) { setError(reason instanceof EntryConflict ? reason.message : failure) } finally { setBusy(false) }
   }
   return <main id="content" className="subpage">
-    <div className="page-head"><div><p>{displayDate(day)}</p><h1>{existing ? 'Sửa bài viết' : 'Viết nhật ký'}</h1></div><button className="icon-button" aria-label="Đóng trình viết" disabled={busy} onClick={() => void perform(async () => { if (dirty) await write(key, draft); onClose() }, 'Chưa thể lưu bản nháp. Hãy thử lại.') }><X /></button></div>
+    <div className="page-head"><div><p>{displayDate(day)}</p><h1>{existing ? 'Sửa bài viết' : 'Viết nhật ký'}</h1></div><button className="icon-button" aria-label="Đóng trình viết" disabled={busy} onClick={() => void perform(async () => { if (dirty) await saveDraftData(owner, day, originalId, draft); onClose() }, 'Chưa thể lưu bản nháp. Hãy thử lại.') }><X /></button></div>
     <form className="paper form" onSubmit={event => { event.preventDefault(); void perform(() => onSave(draft), 'Lưu bài chưa thành công. Hãy thử lại.') }}>
       <label>Tiêu đề<input value={draft.title} maxLength={150} onChange={event => update({ title: event.target.value })} /></label>
       <div className="actions" aria-label="Định dạng bài viết">
@@ -97,7 +96,7 @@ export default function Editor({ owner, day, existing, initial, onSave, onTrash,
       <p className="status" role="status">{status}</p>
       <div className="actions">
         {existing && <button type="button" className="quiet" disabled={busy} onClick={() => void perform(async () => {
-          if (dirty) await write(key, draft)
+          if (dirty) await saveDraftData(owner, day, originalId, draft)
           onEnglish()
         }, 'Chưa thể lưu bản nháp. Hãy thử lại.')}>Bản tiếng Anh của bài đã lưu</button>}
         <button className="primary" disabled={busy || !draft.title.trim() && !draft.body.trim() && !draft.image}><Save size={17} /> Lưu bài</button>

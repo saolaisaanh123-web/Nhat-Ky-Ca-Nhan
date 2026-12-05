@@ -1,12 +1,15 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { type Entry } from './model'
 import { ErrorNotice } from './Editor'
-import { imageUrl } from './store'
+import { accountBackup, imageUrl, read, write } from './store'
+
+import { createArchive, legacyId, openArchive } from './archiveZip'
+import type { AccountRecord } from './accountData'
 
 type BackupEntry = Pick<Entry, 'day' | 'title' | 'body' | 'image'>
 const format = 'the-archive-journal-v1'
 
-function download(name: string, contents: string, type: string) {
+function download(name: string, contents: string | ArrayBuffer, type: string) {
   const url = URL.createObjectURL(new Blob([contents], { type }))
   const link = document.createElement('a')
   link.href = url
@@ -40,10 +43,33 @@ function isBackupEntry(value: unknown): value is BackupEntry {
       /^data:image\/(jpeg|png|webp|avif);base64,[A-Za-z0-9+/]+={0,2}$/.test(item.image))
 }
 
-export function Backup({ entries, restore }: { entries: Entry[]; restore: (entry: Entry) => Promise<void> }) {
+export function Backup({ owner, entries, allEntries, restore, restoreAccount }: {
+  owner: string; entries: Entry[]; allEntries: Entry[]; restore: (entry: Entry) => Promise<void>
+  restoreAccount: (records: AccountRecord[]) => Promise<void>
+}) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [status, setStatus] = useState('')
+  const [last, setLast] = useState<number | undefined>()
+  const [reminder, setReminder] = useState(7)
+  const reminderKey = owner + ':backup-reminder'
+  const backupKey = owner + ':backup-last'
+  useEffect(() => {
+    void read<number>(backupKey).then(value => setLast(value ?? 0)).catch(() => {})
+    void read<number>(reminderKey).then(value => setReminder(value ?? 7)).catch(() => {})
+  }, [backupKey, reminderKey])
+  const due = !!reminder && last !== undefined && Date.now() - last > reminder * 86400000
+  async function importEntries(items: Entry[]) {
+    const ids = new Set(allEntries.map(item => item.id))
+    let restored = 0
+    for (const item of items) {
+      if (ids.has(item.id)) continue
+      await restore(item)
+      ids.add(item.id)
+      restored++
+    }
+    return restored
+  }
   async function run(task: () => Promise<void>) {
     setBusy(true)
     setError('')
@@ -53,6 +79,37 @@ export function Backup({ entries, restore }: { entries: Entry[]; restore: (entry
   }
   return <section className="paper form">
     <h2>Sao lưu bài nhật ký</h2>
+    <label>Nhắc sao lưu khi mở trang Cá nhân<select value={reminder} onChange={event => {
+      const value = Number(event.target.value)
+      void run(async () => { await write(reminderKey, value); setReminder(value) })
+    }}><option value={0}>Tắt nhắc</option><option value={7}>Mỗi tuần</option><option value={30}>Mỗi tháng</option></select></label>
+    {due && <p role="status">Đã đến lúc sao lưu nhật ký.</p>}
+    <div className="actions">
+      <button className="primary" disabled={busy} onClick={() => void run(async () => {
+        const zip = await createArchive(allEntries, await accountBackup(owner), async path => {
+          const response = await fetch(await imageUrl(path))
+          if (!response.ok) throw new Error('Không tải được ảnh từ tài khoản. Hãy kết nối mạng rồi thử lại.')
+          return response.blob()
+        })
+        download('the-archive.zip', zip.slice().buffer, 'application/zip')
+        const now = Date.now()
+        await write(backupKey, now)
+        setLast(now)
+        setStatus('Đã xuất bản sao ZIP')
+      })}>Sao lưu ngay</button>
+      <label className="quiet file-button">Nhập bản sao ZIP<input type="file" accept=".zip,application/zip" disabled={busy} onChange={event => {
+        const file = event.currentTarget.files?.[0]
+        event.currentTarget.value = ''
+        if (!file) return
+        void run(async () => {
+          const archive = await openArchive(file)
+          if (!confirm('Nhập bản sao ZIP? Dữ liệu hiện có sẽ được giữ lại.')) return
+          const restored = await importEntries(archive.entries)
+          await restoreAccount(archive.records)
+          setStatus('Đã nhập ' + restored + ' bài từ ZIP')
+        })
+      }} /></label>
+    </div>
     <p>JSON chứa các bài đang lưu và ảnh đính kèm. Tệp tải xuống có thể đọc trực tiếp.</p>
     <div className="actions">
       <button className="quiet" disabled={busy || !entries.length} onClick={() => void run(async () => {
@@ -77,14 +134,12 @@ export function Backup({ entries, restore }: { entries: Entry[]; restore: (entry
             throw new Error('Tệp không đúng định dạng sao lưu The Archive.')
           }
           if (!confirm('Thêm ' + parsed.entries.length + ' bài từ bản sao? Các bài hiện có sẽ được giữ lại.')) return
-          let restored = 0
+          const items: Entry[] = []
           for (const item of parsed.entries as BackupEntry[]) {
-            try {
-              await restore({ day: item.day, title: item.title, body: item.body, image: item.image,
-                id: crypto.randomUUID(), updated_at: new Date().toISOString(), deleted_at: null })
-              restored++
-            } catch { throw new Error('Đã nhập ' + restored + ' bài trước khi gặp lỗi. Kiểm tra nhật ký trước khi thử lại.') }
+            items.push({ day: item.day, title: item.title, body: item.body, image: item.image,
+              id: await legacyId([item.day, item.title, item.body, item.image]), updated_at: new Date().toISOString(), deleted_at: null })
           }
+          const restored = await importEntries(items)
           setStatus('Đã nhập ' + restored + ' bài')
         })
       }} /></label>

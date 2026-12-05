@@ -7,6 +7,7 @@ import { resolveSticker, stickerPack } from './stickers'
 import { JournalAssistant } from './JournalAssistant'
 import { Habits } from './Habits'
 import { English } from './English'
+import type { AccountRecord } from './accountData'
 import { Backup } from './Backup'
 import { Memories } from './Memories'
 import { MonthCalendar, YearPixels } from './Daily'
@@ -77,7 +78,8 @@ export function Insights({ tracker, entries, today, choose, open }: { tracker: T
     <YearPixels days={tracker.days} today={today} choose={choose} /></main>
 }
 
-export function Profile({ tracker, save, signOut, local, clear, today, entries, open, importEntry, englishEntry }: {
+export function Profile({ owner, allEntries, restoreAccount, tracker, save, signOut, local, clear, today, entries, open, importEntry, englishEntry }: {
+  owner: string; allEntries: Entry[]; restoreAccount: (records: AccountRecord[]) => Promise<void>
   tracker: Tracker; save: (value: Tracker) => Promise<void>; signOut: () => Promise<void>; local: boolean; clear: () => Promise<void>; today: string; entries: Entry[]; open: (entry: Entry) => void; importEntry: (entry: Entry) => Promise<void>; englishEntry: string
 }) {
   useEffect(() => {
@@ -94,7 +96,7 @@ export function Profile({ tracker, save, signOut, local, clear, today, entries, 
   return <main id="content" className="subpage"><div className="page-head"><h1>Cá nhân</h1></div>
     {error && <ErrorNotice>{error}</ErrorNotice>}
     <section className="paper form"><h2>Góc của bạn</h2>
-      <p>Ảnh đại diện và thông tin theo dõi được lưu trên thiết bị này.</p>
+      <p>{local ? 'Ảnh đại diện và thông tin theo dõi được lưu trên thiết bị này.' : 'Các thay đổi được lưu trên thiết bị và đồng bộ theo tài khoản khi có mạng.'}</p>
       <div className="actions"><label className="quiet file-button"><ImagePlus size={17} /> Chọn ảnh đại diện<input type="file" accept="image/jpeg,image/png,image/webp,image/avif" disabled={busy} onChange={event => { const file = event.target.files?.[0]; if (file) void perform(async () => save({ ...tracker, avatar: await readImage(file) })); event.target.value = '' }} /></label>
       {tracker.avatar && <button className="quiet" disabled={busy} onClick={() => void perform(() => save({ ...tracker, avatar: '' }))}>Gỡ ảnh</button>}</div>
       <form className="inline-form" onSubmit={event => {
@@ -109,7 +111,7 @@ export function Profile({ tracker, save, signOut, local, clear, today, entries, 
       <button className="primary" disabled={busy}>Lưu mục tiêu</button></form>
     </section>
     <section className="paper form"><h2>Sticker trang chủ</h2>
-      <p>Chọn ảnh ở từng vị trí. Ảnh được lưu trên thiết bị này.</p>
+      <p>Chọn ảnh ở từng vị trí.</p>
       <ul className="record-list sticker-settings">{stickerSlots.map(({ id, label }) => {
         const choice = tracker.stickers?.[id]
         const image = resolveSticker(id, choice)
@@ -140,7 +142,7 @@ export function Profile({ tracker, save, signOut, local, clear, today, entries, 
     <Habits habits={tracker.habits} save={habits => save({ ...tracker, habits })} />
     <Memories today={today} entries={entries} records={tracker.memories ?? []} save={memories => save({ ...tracker, memories })} open={open} />
     <English initialEntry={englishEntry} entries={entries} data={tracker.english} save={english => save({ ...tracker, english })} />
-    <Backup entries={entries} restore={importEntry} />
+    <Backup owner={owner} entries={entries} allEntries={allEntries} restore={importEntry} restoreAccount={restoreAccount} />
     <section className="paper form"><h2>Dữ liệu cá nhân</h2><p>{local ? 'Bạn đang dùng chế độ trên thiết bị. Nhật ký chỉ có trong trình duyệt này.' : 'Nhật ký đã lưu thuộc tài khoản Supabase của bạn.'}</p>
       <div className="actions"><button className="quiet" disabled={busy} onClick={() => { if (confirm('Xóa vĩnh viễn dữ liệu trên thiết bị này?')) void perform(async () => { await clear(); setGoal('8') }) }}>Xóa dữ liệu trên thiết bị</button><button className="quiet" disabled={busy} onClick={() => void perform(signOut)}>{local ? 'Thoát chế độ thiết bị' : 'Đăng xuất'}</button></div>
     </section></main>

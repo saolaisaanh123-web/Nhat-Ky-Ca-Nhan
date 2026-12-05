@@ -1,3 +1,5 @@
+import { readFile } from 'node:fs/promises'
+import { unzipSync } from 'fflate'
 import { test, expect } from '@playwright/test'
 
 test.beforeEach(async ({ page }) => {
@@ -188,4 +190,48 @@ test('xem lại và đưa bản cũ vào bản nháp trước khi lưu', async (
   await page.getByRole('button', { name: 'Lưu bài' }).click()
   await page.getByRole('button', { name: 'Mở bài' }).click()
   await expect(body).toHaveValue('Nội dung cũ.')
+})
+
+test('sao lưu ZIP và nhập lại hai lần không nhân bản bài', async ({ page, browser }) => {
+  await page.getByRole('button', { name: 'Thêm bài', exact: true }).click()
+  await page.getByRole('textbox', { name: 'Tiêu đề', exact: true }).fill('Bản sao ZIP')
+  const image = {
+    name: 'pixel.png',
+    mimeType: 'image/png',
+    buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aN1sAAAAASUVORK5CYII=', 'base64'),
+  }
+  await page.locator('input[type=file]').setInputFiles(image)
+  await expect(page.getByRole('img', { name: 'Ảnh đính kèm bài viết' })).toBeVisible()
+  await page.getByRole('button', { name: 'Lưu bài', exact: true }).click()
+  await page.getByRole('button', { name: 'Cá nhân', exact: true }).click()
+  await page.getByLabel('Chọn ảnh sticker nhật ký').setInputFiles(image)
+  await expect(page.getByRole('button', { name: 'Gỡ ảnh nhật ký' })).toBeEnabled()
+  const download = page.waitForEvent('download')
+  await page.getByRole('button', { name: 'Sao lưu ngay' }).click()
+  const file = await (await download).path()
+  expect(file).toBeTruthy()
+  const paths = Object.keys(unzipSync(await readFile(file!)))
+  expect(paths).toEqual(expect.arrayContaining(['archive.json', expect.stringMatching(/^images\//), expect.stringMatching(/^stickers\//)]))
+  const input = page.getByLabel('Nhập bản sao ZIP')
+  for (let repeat = 0; repeat < 2; repeat++) {
+    page.once('dialog', dialog => dialog.accept())
+    await input.setInputFiles(file!)
+    await expect(page.getByText('Đã nhập 0 bài từ ZIP')).toBeVisible()
+  }
+  await page.getByRole('button', { name: 'Lịch', exact: true }).click()
+  await expect(page.getByText('Bản sao ZIP', { exact: true })).toHaveCount(1)
+  const fresh = await browser.newPage()
+  try {
+    await fresh.goto(page.url())
+    await fresh.getByRole('button', { name: 'Dùng trên thiết bị' }).click()
+    await fresh.getByRole('button', { name: 'Cá nhân', exact: true }).click()
+    fresh.once('dialog', dialog => dialog.accept())
+    await fresh.getByLabel('Nhập bản sao ZIP').setInputFiles(file!)
+    await expect(fresh.getByText('Đã nhập 1 bài từ ZIP')).toBeVisible()
+    await expect(fresh.getByRole('button', { name: 'Gỡ ảnh nhật ký' })).toBeVisible()
+    await fresh.getByRole('button', { name: 'Lịch', exact: true }).click()
+    await fresh.getByRole('button', { name: 'Mở bài' }).click()
+    await expect(fresh.getByRole('img', { name: 'Ảnh đính kèm bài viết' })).toBeVisible()
+  } finally { await fresh.close() }
+
 })
