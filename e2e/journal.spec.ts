@@ -320,6 +320,7 @@ test('lưu nhiều ảnh gồm HEIC và xem lại sau khi tải trang', async ({
   ])
   await expect(page.getByRole('img', { name: 'Ảnh đính kèm bài viết 2' })).toBeVisible()
   await page.getByRole('button', { name: 'Lưu bài', exact: true }).click()
+  await expect(page.getByText('Ngày có hai ảnh', { exact: true })).toBeVisible()
   await page.reload()
   await page.getByRole('button', { name: 'Mở bài' }).click()
   await expect(page.getByRole('img', { name: 'Ảnh đính kèm bài viết 1' })).toBeVisible()
