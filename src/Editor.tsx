@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import Markdown from 'react-markdown'
 import { ImagePlus, Save, Trash2, X } from 'lucide-react'
-import { displayDate, type Draft, type Entry } from './model'
-import { EntryConflict, draftKey, imageUrl, readImage, write } from './store'
+import { displayDate, type Draft, type Entry, type EntryRevision } from './model'
+import { EntryConflict, draftKey, entryHistory, imageUrl, readImage, write } from './store'
 
 export function ErrorNotice({ children, retry }: { children: string; retry?: () => void }) {
   return <p className="error" role="alert">{children}{retry && <button className="quiet" onClick={retry}>Thử lại</button>}</p>
@@ -20,6 +20,19 @@ export default function Editor({ owner, day, existing, initial, onSave, onTrash,
 }) {
   const [draft, setDraft] = useState(initial)
   const [showPreview, setShowPreview] = useState(false)
+  const [history, setHistory] = useState<EntryRevision[]>([])
+  const [viewing, setViewing] = useState<EntryRevision>()
+  const originalId = existing?.id
+  useEffect(() => {
+    if (!originalId) return
+    let active = true
+    void entryHistory(owner, originalId).then(revisions => {
+      if (active) setHistory(revisions ?? [])
+    }).catch(() => {
+      if (active) setError('Không đọc được lịch sử bài trên thiết bị này.')
+    })
+    return () => { active = false }
+  }, [owner, originalId])
   const bodyInput = useRef<HTMLTextAreaElement>(null)
   const [dirty, setDirty] = useState(false)
   const [status, setStatus] = useState('')
@@ -91,5 +104,28 @@ export default function Editor({ owner, day, existing, initial, onSave, onTrash,
         {existing && <button type="button" className="quiet" disabled={busy} onClick={() => { if (window.confirm('Chuyển bài vào thùng rác? Bạn có thể khôi phục trong 30 ngày.')) void perform(onTrash, 'Chưa thể chuyển bài vào thùng rác.') }}><Trash2 size={17} /> Chuyển vào thùng rác</button>}
       </div>
     </form>
+    {history.length > 0 && <section className="paper form">
+      <h2>Lịch sử chỉnh sửa</h2>
+      <p>Phiên bản chữ được lưu trên thiết bị này.</p>
+      <ul className="record-list">{history.map(revision => <li key={revision.updated_at}>
+        <div><strong>{revision.title || 'Không có tiêu đề'}</strong><br />
+          <small>{new Date(revision.updated_at).toLocaleString('vi-VN')}</small></div>
+        <button type="button" className="quiet" onClick={() => setViewing(revision)}>Xem phiên bản</button>
+      </li>)}</ul>
+      {viewing && <div className="form">
+        <strong>{viewing.title || 'Không có tiêu đề'}</strong>
+        <p className="preserve-lines">{viewing.body}</p>
+        <div className="actions">
+          <button type="button" className="quiet" disabled={busy} onClick={() => {
+            if (dirty && !confirm('Thay phần chữ đang sửa bằng nội dung phiên bản này?')) return
+            update({ title: viewing.title, body: viewing.body })
+            setShowPreview(false)
+            setViewing(undefined)
+            bodyInput.current?.scrollIntoView({ block: 'center' })
+          }}>Đưa vào bản nháp</button>
+          <button type="button" className="quiet" onClick={() => setViewing(undefined)}>Đóng phiên bản</button>
+        </div>
+      </div>}
+    </section>}
   </main>
 }

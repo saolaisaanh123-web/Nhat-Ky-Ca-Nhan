@@ -1,6 +1,6 @@
 import { openDB } from 'idb'
 import { createClient } from '@supabase/supabase-js'
-import type { Draft, Entry, Tracker } from './model'
+import type { Draft, Entry, EntryRevision, Tracker } from './model'
 
 function configureSupabase() {
   const url = import.meta.env.VITE_SUPABASE_URL?.trim()
@@ -51,6 +51,21 @@ async function recordsFor<T>(prefix: string): Promise<T[]> {
 
 const outboxPrefix = (owner: string) => owner + ':outbox:'
 const cachedEntries = (owner: string) => owner + ':entry-cache'
+const revisionKey = (owner: string, id: string) => owner + ':revisions:' + id
+export const entryHistory = (owner: string, id: string) => read<EntryRevision[]>(revisionKey(owner, id))
+
+async function rememberRevision(owner: string, entry: Entry, previous?: Entry) {
+  if (!previous || (previous.title === entry.title && previous.body === entry.body)) return
+  const tx = (await db()).transaction('records', 'readwrite')
+  const key = revisionKey(owner, entry.id)
+  const revisions: EntryRevision[] = (await tx.store.get(key)) ?? []
+  await tx.store.put([
+    { title: previous.title, body: previous.body, updated_at: previous.updated_at },
+    ...revisions.filter(revision => revision.updated_at !== previous.updated_at),
+  ].slice(0, 20), key)
+  await tx.done
+}
+
 
 export async function hasPendingEntries(owner: string) {
   return (await recordsFor<PendingEntry>(outboxPrefix(owner))).length > 0
@@ -136,6 +151,7 @@ function conflictId(id: string, timestamp: string) {
 }
 
 export async function saveEntry(owner: string, entry: Entry, previous?: Entry) {
+  await rememberRevision(owner, entry, previous)
   if (!supabase || owner === localOwner) {
     await write(owner + ':entry:' + entry.id, entry)
     return entry
